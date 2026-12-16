@@ -14,6 +14,14 @@ log = logging.getLogger("mockview.account")
 
 
 def erase_user_data(db: Session, user_id: str) -> dict:
+    from app.db.models import ChallengeAttempt, Organization, OrganizationMember, PracticeGoal
+    from app.services.interview_engine import EngineError
+    if db.query(Organization.id).filter_by(owner_id=user_id).first():
+        raise EngineError(409, "This account owns a company on MockView. Delete the company's data or transfer "
+                               "ownership before deleting the account.")
+    db.query(OrganizationMember).filter_by(user_id=user_id).delete(synchronize_session=False)
+    db.query(ChallengeAttempt).filter_by(user_id=user_id).delete(synchronize_session=False)
+    db.query(PracticeGoal).filter_by(user_id=user_id).delete(synchronize_session=False)
     ids = [i for (i,) in db.query(InterviewSession.id).filter_by(user_id=user_id)]
     for iid in ids:
         delete_interview(db, user_id, iid)

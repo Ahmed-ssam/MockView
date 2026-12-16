@@ -15,5 +15,10 @@ _limit = RateLimiter(max_requests=5, window_s=60)
 @router.delete("", dependencies=[Depends(_limit.dependency())])
 def delete_my_account(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     """Self-service erasure: all of the caller's interviews, reports, resumes and job descriptions."""
-    counts = account_service.erase_user_data(db, user.id)
+    from fastapi import HTTPException
+    from app.services.interview_engine import EngineError
+    try:
+        counts = account_service.erase_user_data(db, user.id)
+    except EngineError as e:
+        raise HTTPException(e.status, e.message)
     return {**counts, "login_deleted": account_service.delete_login(user.id)}

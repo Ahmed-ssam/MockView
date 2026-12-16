@@ -20,6 +20,7 @@ from app.db.models import (
 )
 from app.scoring.dimensions import dimension_weights_for
 from app.scoring.engine import QuestionEval, compute_report, level_for, score_question
+from app.scoring.style import aggregate as style_aggregate
 from app.services.interview_engine import EngineError, _ordered, get_owned, get_specialization_by_id
 
 log = logging.getLogger("mockview.report")
@@ -54,6 +55,15 @@ def _template_summary(overall: float, level_name: str, strengths: list[str], wea
     return s + "Follow the study plan below, then try another interview to see how you've progressed."
 
 
+def _hiring_summary(overall: float, level_name: str, strengths: list[str], weaknesses: list[str]) -> str:
+    s = f"The applicant scored {overall:.0f}/100 ({level_name}) on answer accuracy. "
+    if strengths:
+        s += f"Strongest area: {strengths[0]}. "
+    if weaknesses:
+        s += f"Weakest area: {weaknesses[0]}. "
+    return s + "Read the per-question evidence before deciding; scores support a human decision, they do not replace it."
+
+
 def finish_interview(db: Session, user_id: str, interview_id: str, provider: LLMProvider) -> dict:
     s = get_owned(db, user_id, interview_id)
     existing = db.query(InterviewReport).filter_by(session_id=s.id).one_or_none()
@@ -61,9 +71,16 @@ def finish_interview(db: Session, user_id: str, interview_id: str, provider: LLM
         return build_report_view(db, s)  # idempotent
     if s.status == "abandoned":
         raise EngineError(409, "This interview was ended early, so no report was generated.")
+    build_report(db, s, provider)
+    return build_report_view(db, s)
+
+
+def build_report(db: Session, s: InterviewSession, provider: LLMProvider) -> InterviewReport:
+    """Score a session whose questions are all answered or skipped, and store its report. Practice and hiring."""
     qs, answers = _ordered(db, s)
     mains = [q for q in qs if not q.is_followup]
-    if not s.intro_done or len(mains) != 10 or any(q.id not in answers for q in mains) \
+    total = s.total_main or 10
+    if not s.intro_done or len(mains) != total or any(q.id not in answers for q in mains) \
             or any(q.is_followup and q.id not in answers for q in qs):
         raise EngineError(409, "Answer or skip every question before finishing the interview.")
 
@@ -111,8 +128,10 @@ def finish_interview(db: Session, user_id: str, interview_id: str, provider: LLM
     # ---- coach summary (only narrative; numbers are already final)
     st_names = [x["skill"] for x in strengths]
     wk_names = [x["skill"] for x in weaknesses]
-    summary = _template_summary(rep.overall, rep.level, st_names, wk_names, s.language)
-    if not s.demo_mode:
+    hiring = s.context == "hiring"
+    summary = (_hiring_summary(rep.overall, rep.level, st_names, wk_names) if hiring
+               else _template_summary(rep.overall, rep.level, st_names, wk_names, s.language))
+    if not s.demo_mode and not hiring:
         try:
             system, user = coach_prompt(spec, s.level, s.language, rep.overall, rep.level, rep.dimensions,
                                         st_names, wk_names)
@@ -120,10 +139,19 @@ def finish_interview(db: Session, user_id: str, interview_id: str, provider: LLM
         except LLMError:
             log.warning("coach summary failed; using template", exc_info=True)
 
+    # ---- the three headline percentages: accuracy, response style, cheating suspicion (hiring only)
+    style_pct, style_breakdown = style_aggregate([evals[q.id].style for q in qs
+                                                  if q.id in evals and not answers[q.id].skipped])
     report = InterviewReport(
         session_id=s.id, overall_score=rep.overall, level=rep.level, radar=rep.dimensions,
         strengths=strengths, weaknesses=weaknesses, coach_summary=summary,
-        scoring_version=rep.scoring_version, demo_mode=s.demo_mode)
+        scoring_version=rep.scoring_version, demo_mode=s.demo_mode, accuracy_pct=rep.overall,
+        style_pct=style_pct, style_breakdown=style_breakdown)
+    if hiring:
+        from app.hiring.proctoring import integrity_for
+        integ = integrity_for(db, s, qs, answers, evals)
+        report.camera_risk_pct, report.text_ai_risk_pct = integ["camera"], integ["text"]
+        report.integrity_risk_pct, report.integrity_detail = integ["overall"], integ["detail"]
     db.add(report)
     db.add_all(skills)
     db.flush()
@@ -148,12 +176,18 @@ def finish_interview(db: Session, user_id: str, interview_id: str, provider: LLM
             for i, r in enumerate(recs)]
     db.add(LearningRoadmap(report_id=report.id, plan=plan))
 
-    s.status, s.completed_at = "completed", datetime.now(timezone.utc)
+    if not s.terminated_reason:
+        s.status = "completed"
+    s.completed_at = s.completed_at or datetime.now(timezone.utc)
+    db.flush()
+    if hiring:
+        from app.hiring.proctoring import after_report
+        after_report(db, s, report)  # keeps or deletes the recording, updates the applicant
     db.commit()
-    return build_report_view(db, s)
+    return report
 
 
-def build_report_view(db: Session, s: InterviewSession) -> dict:
+def build_report_view(db: Session, s: InterviewSession, audience: str = "candidate") -> dict:
     report = db.query(InterviewReport).filter_by(session_id=s.id).one_or_none()
     if report is None:
         raise EngineError(404, "No report yet for this interview.")
@@ -163,12 +197,22 @@ def build_report_view(db: Session, s: InterviewSession) -> dict:
         QuestionEvaluation.question_id.in_([q.id for q in qs])).all()}
     fu_by_parent = {q.parent_question_id: q for q in qs if q.is_followup}
 
+    company = audience == "company"
+
     def item(q):
         ev, a = evals[q.id], answers[q.id]
-        return {"id": q.id, "question": q.text, "answer": a.text, "skipped": a.skipped, "score": ev.score,
-                "verdict": ev.verdict, "did_well": ev.did_well, "missing": ev.missing,
-                "incorrect_statements": ev.incorrect_statements, "explanation": ev.explanation,
-                "expected_elements": ev.expected_elements, "improved_answer": ev.improved_answer, "tip": ev.tip}
+        d = {"id": q.id, "question": q.text, "answer": a.text, "skipped": a.skipped, "score": ev.score,
+             "verdict": ev.verdict, "did_well": ev.did_well, "missing": ev.missing,
+             "incorrect_statements": ev.incorrect_statements, "explanation": ev.explanation,
+             "expected_elements": ev.expected_elements, "improved_answer": ev.improved_answer, "tip": ev.tip,
+             "qtype": q.qtype or "verbal", "code": a.code, "code_language": a.code_language,
+             "code_review": ev.code_review, "style": ev.style, "source": a.transcript_source}
+        if q.qtype in ("coding", "scenario"):
+            from app.services.interview_engine import public_payload
+            d["material"] = public_payload(q.qtype, q.payload)
+        if company:
+            d["ai_text_likelihood"] = ev.ai_text_likelihood
+        return d
 
     breakdown = []
     for q in (x for x in qs if not x.is_followup):
@@ -197,6 +241,13 @@ def build_report_view(db: Session, s: InterviewSession) -> dict:
                              "expected_improvement": r.expected_improvement}
                             for r in sorted(recs, key=lambda r: prio[r.priority])],
         "roadmap": roadmap.plan,
+        "context": s.context or "practice", "interview_kind": s.interview_kind, "total_main": s.total_main or 10,
+        "accuracy_pct": report.accuracy_pct if report.accuracy_pct is not None else report.overall_score,
+        "style_pct": report.style_pct, "style_breakdown": report.style_breakdown,
+        "integrity": ({"overall": report.integrity_risk_pct, "camera": report.camera_risk_pct,
+                       "text": report.text_ai_risk_pct, "detail": report.integrity_detail,
+                       "warnings": s.warning_count, "terminated_reason": s.terminated_reason}
+                      if company and s.context == "hiring" else None),
     }
 
 

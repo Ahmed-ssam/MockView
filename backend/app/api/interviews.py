@@ -24,6 +24,11 @@ _write_limit = RateLimiter(max_requests=int(os.getenv("WRITE_RATE_LIMIT", "40"))
 AI_DOWN = "The AI interviewer is temporarily unavailable. Nothing was lost; please try again."
 
 
+def _practice_only(user: CurrentUser) -> None:
+    if user.role == "applicant":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "This sign-in is only valid for your scheduled interview.")
+
+
 def _wrap(fn):
     try:
         return fn()
@@ -37,6 +42,8 @@ def _wrap(fn):
 @router.post("", response_model=InterviewView, status_code=201, dependencies=[Depends(_write_limit.dependency())])
 def create(cfg: InterviewConfig, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db),
            provider: LLMProvider = Depends(get_provider)):
+    _practice_only(user)
+
     def run():
         s = engine.create_interview(db, user.id, cfg, provider)
         return engine.build_view(db, s)
@@ -53,7 +60,12 @@ def read(interview_id: str, user: CurrentUser = Depends(get_current_user), db: S
 
 
 @router.post("/{interview_id}/abandon", response_model=InterviewView)
-def abandon(interview_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+def abandon(interview_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db),
+            provider: LLMProvider = Depends(get_provider)):
+    if user.role == "applicant":  # ending a hiring interview early still produces a report for the company
+        from app.hiring import sessions as hiring_sessions
+        _wrap(lambda: hiring_sessions.leave(db, user, interview_id, provider))
+        return _wrap(lambda: engine.build_view(db, engine.get_owned(db, user.id, interview_id)))
     return _wrap(lambda: engine.abandon(db, user.id, interview_id))
 
 
@@ -63,7 +75,8 @@ def answer(interview_id: str, body: AnswerIn, user: CurrentUser = Depends(get_cu
            db: Session = Depends(get_db), provider: LLMProvider = Depends(get_provider)):
     try:
         return _wrap(lambda: engine.submit_answer(db, user.id, interview_id, body.text, body.skipped,
-                                                  body.source, provider))
+                                                  body.source, provider, code=body.code,
+                                                  code_language=body.code_language, metrics=body.metrics))
     except HTTPException:
         db.rollback()  # on any failure the answer is NOT stored, so the client can safely retry
         raise
@@ -72,6 +85,13 @@ def answer(interview_id: str, body: AnswerIn, user: CurrentUser = Depends(get_cu
 @router.post("/{interview_id}/finish", dependencies=[Depends(_write_limit.dependency())])
 def finish(interview_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db),
            provider: LLMProvider = Depends(get_provider)):
+    if user.role == "applicant":  # applicants submit; only the company sees the scores
+        from app.hiring import sessions as hiring_sessions
+        try:
+            return _wrap(lambda: hiring_sessions.submit(db, user, interview_id, provider))
+        except HTTPException:
+            db.rollback()
+            raise
     try:
         return _wrap(lambda: report_service.finish_interview(db, user.id, interview_id, provider))
     except HTTPException:
@@ -81,11 +101,14 @@ def finish(interview_id: str, user: CurrentUser = Depends(get_current_user), db:
 
 @router.get("/{interview_id}/report")
 def report(interview_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    _practice_only(user)
     return _wrap(lambda: report_service.build_report_view(db, engine.get_owned(db, user.id, interview_id)))
 
 
 @router.get("/{interview_id}/report.pdf", dependencies=[Depends(_write_limit.dependency())])
 def report_pdf(interview_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    _practice_only(user)
+
     def run():
         s = engine.get_owned(db, user.id, interview_id)
         if s.language == "ar":
@@ -100,6 +123,8 @@ def report_pdf(interview_id: str, user: CurrentUser = Depends(get_current_user),
              dependencies=[Depends(_write_limit.dependency())])
 def practice(interview_id: str, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db),
              provider: LLMProvider = Depends(get_provider)):
+    _practice_only(user)
+
     def run():
         s = report_service.start_practice(db, user.id, interview_id, provider)
         return engine.build_view(db, s)

@@ -13,6 +13,8 @@ from fastapi.responses import JSONResponse
 
 from app.ai.provider import get_provider
 from app.api import admin, history, interviewers, interviews, me, resumes, specializations
+from app.api import hiring as hiring_api
+from app.api import org as org_api
 from app.core.ratelimit import RateLimiter
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -28,7 +30,7 @@ if os.getenv("SENTRY_DSN"):  # optional error tracking; install sentry-sdk to us
 
 _prod = os.getenv("APP_ENV") == "production"
 # Interactive API docs are handy locally but needlessly public in production.
-app = FastAPI(title="MockView API", version="1.0.0",
+app = FastAPI(title="MockView API", version="1.1.0",
               docs_url=None if _prod else "/docs", redoc_url=None, openapi_url=None if _prod else "/openapi.json")
 
 
@@ -59,7 +61,7 @@ app.add_middleware(
     allow_origins=[o for o in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if o],
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-Device-Id", "X-MockView-Client"],
 )
 
 _public_limit = RateLimiter(max_requests=120, window_s=60)
@@ -70,6 +72,8 @@ app.include_router(history.router, prefix="/api/v1")
 app.include_router(resumes.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
+app.include_router(org_api.router, prefix="/api/v1")
+app.include_router(hiring_api.router, prefix="/api/v1")
 from app.api import transcribe as _transcribe  # noqa: E402
 
 app.include_router(_transcribe.router, prefix="/api/v1")
@@ -92,7 +96,9 @@ async def local_host_guard(request: Request, call_next):
 @app.get("/api/v1/config")
 def public_config():
     """Tells the frontend whether it is running in local (no-login) mode."""
-    return {"local_mode": _local.local_mode()}
+    return {"local_mode": _local.local_mode(),
+            # The hiring server (companies and invited applicants) is a hosted deployment of this same API.
+            "hiring_enabled": not _local.local_mode()}
 
 
 @app.get("/health/ready")

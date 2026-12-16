@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 COMM = "Communication"
 
@@ -352,8 +353,39 @@ def build_config(category: str, entry: tuple) -> SpecializationConfig:
 
 
 def all_specializations() -> list[SpecializationConfig]:
+    """The 64 practice fields (internal configs such as the HR interview are not listed)."""
     return [build_config(cat, e) for cat, entries in CATALOG.items() for e in entries]
 
 
+# Used by company HR interviews. Same six-dimension role order as every field (see scoring/dimensions.py).
+HR_INTERVIEW = SpecializationConfig(
+    slug="hr-interview", name="HR & Behavioral Interview", category="Hiring",
+    description="A structured, job-related HR screening: motivation, teamwork, ownership and communication.",
+    core_competencies=["Role Understanding", "Ownership & Accountability", "Teamwork & Collaboration",
+                       "Problem Solving & Judgment", "Adaptability & Delivery", COMM],
+    technical_topics=["Motivation and role fit", "Teamwork and conflict", "Ownership and failure", "Prioritisation",
+                      "Feedback and growth", "Communication with stakeholders"],
+    tools=[],
+    question_categories={"fundamentals": 1, "deep_dive": 1, "problem_solving": 1, "scenario": 2,
+                         "critical_thinking": 1, "behavioral": 4},
+    difficulty_config=DIFFICULTY_BY_LEVEL,
+    evaluation_dimensions=["Role Understanding", "Ownership & Accountability", "Teamwork & Collaboration",
+                           "Problem Solving & Judgment", "Adaptability & Delivery", COMM],
+    learning_topics=["Prepare 5 STAR stories from your own experience", "Practise explaining your motivation for the role"],
+)
+INTERNAL_SPECS = {HR_INTERVIEW.slug: HR_INTERVIEW}
+
+
+@lru_cache(maxsize=1)
+def _index() -> dict[str, SpecializationConfig]:
+    return {s.slug: s for s in all_specializations()}
+
+
 def get_specialization(slug: str) -> SpecializationConfig | None:
-    return next((s for s in all_specializations() if s.slug == slug), None)
+    """Practice fields and internal configs by slug. Cached: the catalog is static code."""
+    return _index().get(slug)
+
+
+def get_any_specialization(slug: str) -> SpecializationConfig | None:
+    """Like get_specialization, but also resolves internal configs (the HR interview)."""
+    return INTERNAL_SPECS.get(slug) or _index().get(slug)

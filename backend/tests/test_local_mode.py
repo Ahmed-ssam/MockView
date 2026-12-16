@@ -24,11 +24,11 @@ def lm(tmp_path, monkeypatch):
 def test_settings_are_404_outside_local_mode(monkeypatch):
     monkeypatch.delenv("LOCAL_MODE", raising=False)
     assert TestClient(app).get("/api/v1/settings").status_code == 404
-    assert TestClient(app).get("/api/v1/config").json() == {"local_mode": False}
+    assert TestClient(app).get("/api/v1/config").json() == {"local_mode": False, "hiring_enabled": True}
 
 
 def test_config_reports_local_mode(lm):
-    assert lm.get("/api/v1/config").json() == {"local_mode": True}
+    assert lm.get("/api/v1/config").json() == {"local_mode": True, "hiring_enabled": False}
 
 
 def test_no_key_means_demo_and_saved_key_means_gemini(lm):

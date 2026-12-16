@@ -15,19 +15,22 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy.orm import Session
 
-from app.ai.demo import demo_plan, demo_turn
-from app.ai.prompts import intro_prompt, plan_prompt, turn_prompt
+from app.ai.demo import demo_code_review, demo_plan, demo_style, demo_turn
+from app.ai.prompts import coding_turn_prompt, intro_prompt, plan_prompt, scenario_context, turn_prompt
 from app.ai.provider import LLMError, LLMProvider
-from app.ai.schemas import AnswerTurn, EvalBody, FollowUp, IntroReply, QuestionPlan
+from app.ai.schemas import AnswerTurn, EvalBody, FollowUp, IntroReply, QuestionPlan, StyleBody
 from app.db.models import (
     InterviewAnswer, InterviewQuestion, InterviewSession, JobDescription, QuestionEvaluation, UsageEvent,
 )
 from app.interviewers.data import AVATARS, PERSONALITIES, persona_prompt
 from app.schemas.interview import InterviewConfig
-from app.schemas.views import AnswerResult, InterviewerOut, InterviewView, MessageOut, Progress, QuestionOut
+from app.schemas.views import (
+    AnswerResult, HiringInfo, InterviewerOut, InterviewView, MessageOut, Progress, QuestionOut,
+)
 from app.scoring.engine import QuestionEval, score_question
+from app.scoring.style import measure, score_style
 from app.services.seed import ensure_interviewer_refs, ensure_profile, ensure_specialization
-from app.specializations.catalog import SpecializationConfig, get_specialization
+from app.specializations.catalog import SpecializationConfig, get_any_specialization, get_specialization
 
 log = logging.getLogger("mockview.engine")
 
@@ -85,6 +88,24 @@ _INTRO_EXTRA = {
 }
 _CLOSING = {"en": "That was the last question. Thank you. Your answers are ready to be evaluated.",
             "ar": "كان هذا آخر سؤال. شكراً لك، إجاباتك جاهزة للتقييم."}
+_HIRING_INTRO = {
+    "en": "Hello, and welcome. Thank you for joining your {kind} interview for the {title} position at {company}. "
+          "It takes about {minutes} minutes. We'll start with a short introduction, then I'll ask you {n} main "
+          "questions{extras}, and sometimes a follow-up. Your camera stays on for the whole interview, and a notice "
+          "will appear if anything needs your attention. Take your time, and answer in your own words.",
+    "ar": "مرحباً وأهلاً بك. شكراً لانضمامك إلى مقابلة {kind} لوظيفة {title} في {company}. تستغرق المقابلة حوالي "
+          "{minutes} دقيقة. سنبدأ بتعريف قصير، ثم {n} أسئلة رئيسية{extras}، وأحياناً سؤال متابعة. تبقى الكاميرا "
+          "مفتوحة طوال المقابلة، وسيظهر تنبيه إذا احتاج أي شيء إلى انتباهك. خذ وقتك وأجب بكلماتك الخاصة.",
+}
+_HIRING_KIND = {"technical": {"en": "technical", "ar": "تقنية"}, "hr": {"en": "HR", "ar": "الموارد البشرية"}}
+_HIRING_INTRO_Q = {
+    "en": "To begin, could you tell me a little about yourself and why you're interested in the {title} role?",
+    "ar": "لنبدأ، هل يمكنك أن تحدثني قليلاً عن نفسك ولماذا تهتم بوظيفة {title}؟",
+}
+_HIRING_CLOSING = {
+    "en": "That was the last question. Thank you, your answers have been submitted to {company}.",
+    "ar": "كان هذا آخر سؤال. شكراً لك، تم إرسال إجاباتك إلى {company}.",
+}
 _SKIP_REPLY = {"en": "No problem, let's move on.", "ar": "لا بأس، لننتقل."}
 
 
@@ -92,11 +113,49 @@ def _gender(s: InterviewSession) -> str:
     return next(a for a in AVATARS if a.id == s.avatar_id).voice_gender
 
 
-def _intro(s: InterviewSession, spec_name: str) -> str:
-    av = next(a for a in AVATARS if a.id == s.avatar_id)
-    pk = s.personality_id
-    return (_INTRO[s.language].format( minutes=s.duration_min, field=spec_name)
-            + _INTRO_EXTRA[pk][s.language])
+def _intro(s: InterviewSession, spec_name: str, hiring: dict | None = None) -> str:
+    if hiring:
+        lang = s.language
+        extras = ""
+        if hiring["coding"] or hiring["scenario"]:
+            parts = []
+            if hiring["coding"]:
+                parts.append(f"{hiring['coding']} live coding task{'s' if hiring['coding'] > 1 else ''}" if lang == "en"
+                             else f"{hiring['coding']} مهمة برمجة مباشرة")
+            if hiring["scenario"]:
+                parts.append(f"{hiring['scenario']} real-world scenario{'s' if hiring['scenario'] > 1 else ''}" if lang == "en"
+                             else f"{hiring['scenario']} محاكاة لموقف عملي")
+            extras = (", including " if lang == "en" else "، منها ") + (" and " if lang == "en" else " و").join(parts)
+        return _HIRING_INTRO[lang].format(kind=_HIRING_KIND[s.interview_kind or "technical"][lang],
+                                          title=hiring["title"], company=hiring["company"], minutes=s.duration_min,
+                                          n=s.total_main, extras=extras)
+    return (_INTRO[s.language].format(minutes=s.duration_min, field=spec_name)
+            + _INTRO_EXTRA[s.personality_id][s.language])
+
+
+def _hiring_meta(db: Session, s: InterviewSession) -> dict | None:
+    if s.context != "hiring" or not s.position_id:
+        return None
+    from app.db.models import JobPosition, Organization
+    pos = db.get(JobPosition, s.position_id)
+    org = db.get(Organization, s.org_id) if s.org_id else None
+    qs = db.query(InterviewQuestion.qtype).filter_by(session_id=s.id, is_followup=False).all()
+    return {"title": pos.title if pos else "", "company": org.name if org else "", "position": pos,
+            "coding": sum(1 for (t,) in qs if t == "coding"), "scenario": sum(1 for (t,) in qs if t == "scenario")}
+
+
+PUBLIC_PAYLOAD_KEYS = {
+    "coding": ("title", "statement", "language", "starter_code", "examples", "constraints"),
+    "scenario": ("title", "role", "situation", "artifacts", "task"),
+}
+
+
+def public_payload(qtype: str, payload: dict | None) -> dict | None:
+    """What the candidate may see of a question's material: never hidden tests, reference solutions or key points."""
+    keys = PUBLIC_PAYLOAD_KEYS.get(qtype)
+    if not payload or not keys:
+        return None
+    return {k: payload[k] for k in keys if k in payload}
 
 
 # ---------------------------------------------------------------- creation
@@ -168,27 +227,36 @@ def _ordered(db: Session, s: InterviewSession) -> tuple[list[InterviewQuestion],
     return qs, answers
 
 
-def _qout(q: InterviewQuestion | None) -> QuestionOut | None:
+def _qout(q: InterviewQuestion | None, parent: InterviewQuestion | None = None) -> QuestionOut | None:
     if q is None:
         return None
+    qtype, payload = q.qtype or "verbal", q.payload
+    if q.is_followup and parent is not None:
+        # A scenario follow-up is the next development of the same scenario: keep its material on screen.
+        # A coding follow-up is a spoken question about the solution, so no editor.
+        qtype, payload = ("scenario", parent.payload) if parent.qtype == "scenario" else ("verbal", None)
     return QuestionOut(id=q.id, position=q.position, text=q.text, is_followup=q.is_followup,
-                       kind="followup" if q.is_followup else "main")
+                       kind="followup" if q.is_followup else "main", qtype=qtype,
+                       payload=public_payload(qtype, payload))
 
 
 def build_view(db: Session, s: InterviewSession) -> InterviewView:
     spec = get_specialization_by_id(db, s)
     qs, answers = _ordered(db, s)
+    by_id = {q.id: q for q in qs}
     current = next((q for q in qs if q.id not in answers), None)
+    hm = _hiring_meta(db, s)
 
-    intro_q_text = _INTRO_Q[s.language].format(field=spec.name)
-    messages = [MessageOut(role="interviewer", text=_intro(s, spec.name)),
+    intro_q_text = (_HIRING_INTRO_Q[s.language].format(title=hm["title"]) if hm
+                    else _INTRO_Q[s.language].format(field=spec.name))
+    messages = [MessageOut(role="interviewer", text=_intro(s, spec.name, hm)),
                 MessageOut(role="interviewer", text=intro_q_text, question_id="intro")]
     if not s.intro_done:
         # Warm-up phase: later questions stay hidden until the introduction is answered or skipped.
         current_out: QuestionOut | None = QuestionOut(id="intro", position=0, text=intro_q_text,
                                                       is_followup=False, kind="intro")
     else:
-        current_out = _qout(current)
+        current_out = _qout(current, by_id.get(current.parent_question_id) if current else None)
         messages.append(MessageOut(role="candidate", text=s.candidate_intro or "(Skipped)", question_id="intro"))
         if s.intro_reply:
             messages.append(MessageOut(role="interviewer", text=s.intro_reply, question_id="intro"))
@@ -201,7 +269,8 @@ def build_view(db: Session, s: InterviewSession) -> InterviewView:
             if a.reply:
                 messages.append(MessageOut(role="interviewer", text=a.reply, question_id=q.id))
         if current is None:
-            messages.append(MessageOut(role="interviewer", text=_CLOSING[s.language]))
+            closing = (_HIRING_CLOSING[s.language].format(company=hm["company"]) if hm else _CLOSING[s.language])
+            messages.append(MessageOut(role="interviewer", text=closing))
 
     av = next(a for a in AVATARS if a.id == s.avatar_id)
     answered_main = sum(1 for q in qs if not q.is_followup and q.id in answers)
@@ -212,17 +281,35 @@ def build_view(db: Session, s: InterviewSession) -> InterviewView:
         interviewer=InterviewerOut(role_title=av.role_ar if s.language == "ar" else av.role_title,
                                    avatar_url=av.asset_url, personality=PERSONALITIES[s.personality_id].name,
                                    voice_gender=av.voice_gender),
-        progress=Progress(answered_main=answered_main,
+        progress=Progress(answered_main=answered_main, total_main=s.total_main or TOTAL_MAIN,
                           current_position=current_out.position if current_out else None),
         current_question=current_out, messages=messages, ready_to_finish=s.intro_done and current is None,
-        started_at=s.started_at,
+        started_at=s.started_at, context=s.context or "practice", hiring=_hiring_info(db, s, hm),
     )
+
+
+def _hiring_info(db: Session, s: InterviewSession, hm: dict | None) -> HiringInfo | None:
+    if not hm:
+        return None
+    pos = hm["position"]
+    next_kind = None
+    if s.invitation_id and s.interview_kind == "technical":
+        from app.db.models import Invitation
+        inv = db.get(Invitation, s.invitation_id)
+        if inv is not None and inv.kinds == "both":
+            done = db.query(InterviewSession.id).filter_by(invitation_id=inv.id, interview_kind="hr").first()
+            next_kind = None if done else "hr"
+    return HiringInfo(company=hm["company"], position_title=hm["title"], interview_kind=s.interview_kind or "technical",
+                      max_warnings=pos.max_warnings if pos else 5, warning_count=s.warning_count or 0,
+                      require_camera=bool(pos.require_camera) if pos else True,
+                      record_video=bool(pos.record_video) if pos else True,
+                      terminated_reason=s.terminated_reason, next_kind=next_kind)
 
 
 def get_specialization_by_id(db: Session, s: InterviewSession) -> SpecializationConfig:
     from app.db.models import Specialization
     row = db.get(Specialization, s.specialization_id)
-    spec = get_specialization(row.slug)
+    spec = get_any_specialization(row.slug)
     assert spec is not None
     return spec
 
@@ -251,13 +338,14 @@ def _skipped_turn(reference: list[str]) -> AnswerTurn:
 
 
 def _llm_turn(provider: LLMProvider, spec: SpecializationConfig, s: InterviewSession, q: InterviewQuestion,
-              answer: str, parent: tuple[str, str] | None, reference: list[str], allow_followup: bool) -> AnswerTurn:
+              answer: str, parent: tuple[str, str] | None, reference: list[str], allow_followup: bool,
+              *, scenario_payload: dict | None = None, ai_check: bool = False, metrics: dict | None = None) -> AnswerTurn:
     persona = persona_prompt(s.personality_id, s.interviewer_experience, _gender(s))
-    system, user = turn_prompt(spec, s.level, s.difficulty, s.language, persona, q.category,
-                               q.text, reference, answer, parent, allow_followup)
-    if s.candidate_intro:  # context for a personal tone only; the prompt forbids scoring against it
-        system, user = turn_prompt(spec, s.level, s.difficulty, s.language, persona, q.category, q.text,
-                                   reference, answer, parent, allow_followup, background=s.candidate_intro)
+    kw = dict(extra_context=scenario_context(scenario_payload), ai_check=ai_check, metrics=metrics,
+              scenario=scenario_payload is not None)
+    # The self-introduction is context for a personal tone only; the prompt forbids scoring against it.
+    system, user = turn_prompt(spec, s.level, s.difficulty, s.language, persona, q.category, q.text, reference,
+                               answer, parent, allow_followup, background=s.candidate_intro or None, **kw)
     turn = provider.complete_json(system, user, AnswerTurn)
     if score_question(_qe(q, turn)).contradictory:
         log.info("contradictory evaluation for question %s; re-evaluating once", q.id)
@@ -300,13 +388,27 @@ def _submit_intro(db: Session, s: InterviewSession, spec: SpecializationConfig, 
                         ready_to_finish=view.ready_to_finish, demo_mode=s.demo_mode)
 
 
+def _llm_coding_turn(provider: LLMProvider, s: InterviewSession, q: InterviewQuestion, code: str, explanation: str,
+                     allow_followup: bool, metrics: dict | None) -> AnswerTurn:
+    persona = persona_prompt(s.personality_id, s.interviewer_experience, _gender(s))
+    system, user = coding_turn_prompt((q.payload or {}).get("language", ""), persona, s.difficulty, q.payload or {},
+                                      code, explanation, allow_followup, True, metrics)
+    turn = provider.complete_json(system, user, AnswerTurn)
+    if score_question(_qe(q, turn)).contradictory:
+        turn = provider.complete_json(system, user + "\nYour previous evaluation was internally inconsistent. "
+                                      "Re-evaluate carefully and keep the verdict and scores consistent.", AnswerTurn)
+    return turn
+
+
 def submit_answer(db: Session, user_id: str, interview_id: str, text: str, skipped: bool, source: str,
-                  provider: LLMProvider) -> AnswerResult:
+                  provider: LLMProvider, *, code: str | None = None, code_language: str | None = None,
+                  metrics: dict | None = None) -> AnswerResult:
     s = get_owned(db, user_id, interview_id)
     if s.status != "in_progress":
-        raise EngineError(409, "This interview is already finished.")
+        raise EngineError(409, "This interview has ended." if s.terminated_reason else "This interview is already finished.")
     text = text.strip()
-    if not skipped and not text:
+    code = (code or "").rstrip() or None
+    if not skipped and not text and not code:
         raise EngineError(422, "Please type an answer or choose to skip.")
 
     spec = get_specialization_by_id(db, s)
@@ -325,25 +427,45 @@ def submit_answer(db: Session, user_id: str, interview_id: str, text: str, skipp
     cap = min(MAX_FOLLOWUPS, PERSONALITIES[s.personality_id].behavior.get("max_followups", MAX_FOLLOWUPS))
     allow_followup = (not q.is_followup) and (not skipped) and n_followups < cap
 
+    is_coding = q.qtype == "coding" and not q.is_followup
+    scenario_payload = (parent_q.payload if parent_q is not None and parent_q.qtype == "scenario"
+                        else q.payload if q.qtype == "scenario" else None)
+    hiring = s.context == "hiring"
+    client = dict(metrics or {}, source=source)
+    measured = measure(text, client, "coding" if is_coding else "verbal")
+    # Typed hiring answers are also checked for AI-generated or pasted text (voice answers are covered by the camera).
+    ai_check = hiring and source == "text" and not is_coding
+
     if skipped:
         turn = _skipped_turn(reference)
     elif s.demo_mode:
-        turn = demo_turn(reference, text, allow_followup)
+        turn = demo_turn(reference, (text + "\n" + (code or "")).strip(), allow_followup)
+        turn.style = demo_style(text or (code or ""))
+        if is_coding:
+            turn.code_review = demo_code_review(code or "")
+    elif is_coding:
+        turn = _llm_coding_turn(provider, s, q, code or "", text, allow_followup, measured)  # may raise LLMError
     else:
-        turn = _llm_turn(provider, spec, s, q, text, parent, reference, allow_followup)  # may raise LLMError
+        turn = _llm_turn(provider, spec, s, q, text, parent, reference, allow_followup,
+                         scenario_payload=scenario_payload, ai_check=ai_check, metrics=measured)
 
     scored = score_question(_qe(q, turn))
     e = turn.evaluation
     reply = _SKIP_REPLY[s.language] if skipped else (turn.reply.strip() or None)
+    style = None if skipped else score_style((turn.style or StyleBody()).model_dump(), measured).as_dict()
 
-    db.add(InterviewAnswer(question_id=q.id, text=text or "(skipped)", transcript_source=source,
-                           reply=reply, skipped=skipped))
+    db.add(InterviewAnswer(question_id=q.id, text=text or ("(code submitted)" if code else "(skipped)"),
+                           transcript_source=source, reply=reply, skipped=skipped, code=code,
+                           code_language=(code_language or (q.payload or {}).get("language") or None) if code else None,
+                           metrics=None if skipped else measured))
     db.add(QuestionEvaluation(
         question_id=q.id, correctness=e.correctness, completeness=e.completeness, depth=e.depth,
         relevance=e.relevance, clarity=e.clarity, verdict=e.verdict, score=scored.score,
         did_well=e.did_well, missing=e.missing, incorrect_statements=e.incorrect_statements,
         explanation=e.explanation, expected_elements=e.expected_elements or reference,
-        improved_answer=e.improved_answer, tip=e.tip))
+        improved_answer=e.improved_answer, tip=e.tip, style=style,
+        ai_text_likelihood=float(turn.ai_likelihood) if (ai_check and turn.ai_likelihood is not None) else None,
+        code_review=turn.code_review.model_dump() if (is_coding and turn.code_review) else None))
 
     fu: FollowUp = turn.followup
     if allow_followup and fu.needed and fu.question and e.verdict != "no_answer":
