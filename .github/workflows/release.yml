@@ -3,6 +3,8 @@ name: release
 #   Windows: MockView-Setup-<version>.exe  (installs, adds a MockView icon to the Desktop and Start menu)
 #   macOS:   MockView-<version>.dmg (drag to Applications)   Linux: MockView-<version>.AppImage
 # Trigger: push a tag like v1.0.0 (or run manually from the Actions tab).
+# The app version comes from the tag, and latest*.yml + .blockmap files are attached so installed apps
+# update themselves silently (see electron/updater.js). Always tag a higher version than the last release.
 on:
   push: { tags: ["v*"] }
   workflow_dispatch:
@@ -29,7 +31,11 @@ jobs:
           pip install -r backend/requirements.txt pyinstaller pillow
       - name: Build the web app
         working-directory: frontend
-        env: { NEXT_PUBLIC_API_URL: "http://localhost:8000" }
+        env:
+          NEXT_PUBLIC_API_URL: "http://localhost:8000"
+          # Company interviews run on the hosted server; set these repository variables to enable them in the app.
+          NEXT_PUBLIC_HIRING_API_URL: ${{ vars.HIRING_API_URL }}
+          NEXT_PUBLIC_WEB_URL: ${{ vars.WEB_URL }}
         run: |
           npm ci
           npm run build
@@ -42,7 +48,10 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"   # unsigned builds (no paid certificates)
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            npm version "${GITHUB_REF_NAME#v}" --no-git-tag-version --allow-same-version
+          fi
           npx electron-builder ${{ matrix.flag }} --publish never
       - uses: actions/upload-artifact@v4
         with:
@@ -51,6 +60,8 @@ jobs:
             electron/dist/*.exe
             electron/dist/*.dmg
             electron/dist/*.AppImage
+            electron/dist/*.blockmap
+            electron/dist/latest*.yml
       - name: Attach to the Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -59,3 +70,5 @@ jobs:
             electron/dist/*.exe
             electron/dist/*.dmg
             electron/dist/*.AppImage
+            electron/dist/*.blockmap
+            electron/dist/latest*.yml

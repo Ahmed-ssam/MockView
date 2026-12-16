@@ -8,7 +8,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder"
+    "dist": "electron-builder",
+    "test": "node --test links.test.js"
   },
   "devDependencies": {
     "electron": "33.2.1",
@@ -24,6 +25,9 @@
     },
     "files": [
       "main.js",
+      "preload.js",
+      "updater.js",
+      "links.js",
       "package.json",
       "build/icon.png"
     ],
@@ -35,6 +39,22 @@
       {
         "from": "../desktop/dist/web",
         "to": "web"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Ahmed-ssam",
+        "repo": "MockView",
+        "releaseType": "release"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "MockView interview invitation",
+        "schemes": [
+          "mockview"
+        ]
       }
     ],
     "win": {
@@ -81,5 +101,8 @@
       "category": "Education",
       "artifactName": "MockView.${ext}"
     }
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9"
   }
 }

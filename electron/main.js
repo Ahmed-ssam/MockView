@@ -1,20 +1,67 @@
 // MockView desktop app (Electron). Starts the local API and web servers, then shows MockView in its own window.
 // No browser, no address bar: this window, its taskbar icon and its desktop shortcut are MockView's own.
-const { app, BrowserWindow, Menu, dialog, shell, session } = require("electron");
+const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell, session } = require("electron");
 const { spawn } = require("child_process");
+const crypto = require("crypto");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
+const { PROTOCOL, pathFromLink } = require("./links");
+const { startSilentUpdates } = require("./updater");
 
 const API_PORT = 8000, WEB_PORT = 3000;
 const ORIGIN = `http://localhost:${WEB_PORT}`;
 const RES = app.isPackaged ? process.resourcesPath : path.join(__dirname, "..", "desktop", "dist");
 const SERVER = process.env.MOCKVIEW_SERVER || path.join(RES, "server", process.platform === "win32" ? "MockView-server.exe" : "MockView-server");
+// Development: run the API from source, e.g. MOCKVIEW_SERVER=python MOCKVIEW_SERVER_ARGS='["desktop/server_main.py"]'.
+const SERVER_ARGS = !app.isPackaged && process.env.MOCKVIEW_SERVER_ARGS ? JSON.parse(process.env.MOCKVIEW_SERVER_ARGS) : [];
 const WEB = process.env.MOCKVIEW_WEB || path.join(RES, "web");
 const ICON = path.join(__dirname, "build", "icon.png");
 
-let win = null, splash = null, quitting = false;
+let win = null, splash = null, quitting = false, busy = false, locked = false, pendingPath = null;
 const children = [];
+
+function openPath(p) {
+  if (!p) return;
+  if (!win) { pendingPath = p; return; }
+  if (win.isMinimized()) win.restore();
+  win.focus();
+  void win.loadURL(ORIGIN + p);
+}
+
+// Every desktop feature is only for MockView's own pages.
+const fromApp = (e) => String((e.senderFrame && e.senderFrame.url) || "").startsWith(ORIGIN + "/");
+function deviceId() {
+  const file = path.join(app.getPath("userData"), "device.json");
+  try {
+    const id = JSON.parse(fs.readFileSync(file, "utf8")).id;
+    if (typeof id === "string" && /^[\w-]{16,64}$/.test(id)) return id;
+  } catch { /* first run */ }
+  const id = crypto.randomUUID();
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ id, created: new Date().toISOString() }));
+  return id;
+}
+function registerBridge() {
+  ipcMain.on("mv:version", (e) => { e.returnValue = fromApp(e) ? app.getVersion() : ""; });
+  ipcMain.handle("mv:device-id", (e) => (fromApp(e) ? deviceId() : null));
+  ipcMain.handle("mv:displays", (e) => (fromApp(e) ? screen.getAllDisplays().length : 1));
+  ipcMain.handle("mv:lock", (e) => {
+    if (!fromApp(e) || !win) return;
+    locked = true;
+    win.setContentProtection(true); // hidden from screen capture and screen sharing apps
+    win.setFullScreen(true);
+    win.setAlwaysOnTop(true, "screen-saver");
+  });
+  ipcMain.handle("mv:unlock", (e) => {
+    if (!fromApp(e) || !win) return;
+    locked = false;
+    win.setAlwaysOnTop(false);
+    win.setFullScreen(false);
+    win.setContentProtection(false);
+  });
+  ipcMain.on("mv:busy", (e, value) => { if (fromApp(e)) busy = Boolean(value); });
+}
 
 function portOpen(port) {
   return new Promise((resolve) => {
@@ -41,7 +88,7 @@ function logStream(name) {
 
 function startServices() {
   const dataDir = app.getPath("userData");
-  const api = spawn(SERVER, [], {
+  const api = spawn(SERVER, SERVER_ARGS, {
     env: { ...process.env, MOCKVIEW_DATA_DIR: dataDir, MOCKVIEW_WEB_ORIGIN: ORIGIN },
     windowsHide: true, stdio: ["ignore", logStream("server-out.log"), logStream("server-out.log")],
   });
@@ -86,7 +133,10 @@ function showSplash() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 980, minHeight: 640, show: false, title: "MockView", icon: ICON, backgroundColor: "#F8F4EC",
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+    webPreferences: {
+      contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, "preload.js"),
+      experimentalFeatures: true, // the built-in face detector used by interview camera checks
+    },
   });
   win.once("ready-to-show", () => { if (splash) { splash.destroy(); splash = null; } win.show(); });
   win.webContents.on("page-title-updated", (e) => e.preventDefault());   // keep the title simply "MockView"
@@ -95,8 +145,20 @@ function createWindow() {
   win.webContents.on("will-navigate", (e, url) => {
     if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); }
   });
-  win.on("closed", () => { win = null; });
-  win.loadURL(ORIGIN + "/dashboard");
+  win.webContents.on("devtools-opened", () => win && win.webContents.send("mv:devtools"));
+  // A page asked to confirm before leaving (for example during an interview): ask here, Electron shows nothing itself.
+  win.webContents.on("will-prevent-unload", (e) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: "question", buttons: ["Stay", "Leave"], defaultId: 0, cancelId: 0, title: "MockView",
+      message: "Leave this page?", detail: "Your interview is still running. Answers you already sent are saved.",
+    });
+    if (choice === 1) e.preventDefault();
+  });
+  win.on("leave-full-screen", () => { if (locked && win) win.setFullScreen(true); }); // stays full screen during an interview
+  win.on("closed", () => { win = null; busy = false; locked = false; });
+  // Start where the person chooses: practice interviews or a company interview.
+  win.loadURL(ORIGIN + (pendingPath || "/login"));
+  pendingPath = null;
 }
 
 async function smokeTest() {  // developer/CI check: MOCKVIEW_SMOKE=1 loads the app, optionally runs a script, saves a screenshot, exits
@@ -109,15 +171,25 @@ async function smokeTest() {  // developer/CI check: MOCKVIEW_SMOKE=1 loads the 
   stopServices(); app.exit(0);
 }
 
+// Only the installed app claims mockview:// links; a development run never touches the system settings.
+if (app.isPackaged) app.setAsDefaultProtocolClient(PROTOCOL);
+pendingPath = pathFromLink(process.argv);
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) { app.quit(); } else {
-  app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on("second-instance", (_e, argv) => {
+    const p = pathFromLink(argv);
+    if (p) openPath(p);
+    else if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+  app.on("open-url", (e, url) => { e.preventDefault(); openPath(pathFromLink([url])); }); // macOS
   app.whenReady().then(async () => {
+    registerBridge();
     if (process.platform === "darwin") {
       Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]));
     } else Menu.setApplicationMenu(null);
 
-    // The microphone is the only permission MockView asks for, and only for its own pages.
+    // Camera and microphone are the only permissions MockView asks for, and only for its own pages.
     session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) =>
       cb(permission === "media" && String(details.requestingUrl || "").startsWith(ORIGIN)));
     session.defaultSession.setPermissionCheckHandler((wc, permission, origin) => permission === "media" && String(origin).startsWith(ORIGIN));
@@ -132,6 +204,7 @@ if (!gotLock) { app.quit(); } else {
     }
     createWindow();
     if (process.env.MOCKVIEW_SMOKE === "1") void smokeTest();
+    else startSilentUpdates({ isBusy: () => busy, beforeRestart: stopServices });
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", stopServices);
