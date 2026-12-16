@@ -129,6 +129,14 @@ def run_interview(hz, h, view, metrics=None):
     raise AssertionError("interview never finished")
 
 
+def pos_body(c, hz, pid):
+    """The editable fields of a position, as the settings form sends them back."""
+    from app.hiring.orgs import PositionIn
+    cur = c.get(f"/api/v1/org/positions/{pid}", headers=hz.co).json()
+    cur = cur.get("position", cur)
+    return {k: cur[k] for k in PositionIn.model_fields if k in cur}
+
+
 def test_full_hiring_flow(hz):
     c = hz.client
     pos = setup_position(hz)
@@ -161,9 +169,16 @@ def test_full_hiring_flow(hz):
     assert c.post("/api/v1/hiring/session/start", json={}, headers=app_headers(token, DEV_B)).status_code == 403
     assert c.get("/api/v1/history", headers=h).status_code == 403
     assert c.get("/api/v1/org/positions", headers=h).status_code == 403
+    # the lobby reads the company's current settings, not the copy saved at verification
+    c.put(f"/api/v1/org/positions/{pid}", json={**pos_body(c, hz, pid), "require_camera": False}, headers=hz.co)
+    info = c.get("/api/v1/hiring/session", headers=h).json()
+    assert info["require_camera"] is False and info["record_video"] is False and info["completed_kinds"] == []
+    assert c.get("/api/v1/hiring/session", headers=app_headers(token, DEV_B)).status_code == 403
+    c.put(f"/api/v1/org/positions/{pid}", json={**pos_body(c, hz, pid), "require_camera": True, "record_video": True}, headers=hz.co)
 
     view = c.post("/api/v1/hiring/session/start", json={}, headers=h).json()
     assert view["context"] == "hiring" and view["hiring"]["interview_kind"] == "technical"
+    assert "camera stays on" in view["messages"][0]["text"]  # the greeting matches the position's rules
     assert view["progress"]["total_main"] == 5 and view["hiring"]["next_kind"] == "hr"
     assert "Acme Corp" in view["messages"][0]["text"]
     # starting again resumes the same session instead of creating a second attempt
@@ -193,12 +208,16 @@ def test_full_hiring_flow(hz):
     fin = c.post(f"/api/v1/interviews/{view['id']}/finish", headers=h).json()
     assert fin["status"] == "submitted" and fin["next_kind"] == "hr"
     assert c.get(f"/api/v1/interviews/{view['id']}/report", headers=h).status_code == 403  # company only
+    with hz.Session() as db:  # one of two interviews done: not "completed" yet
+        assert db.get(Applicant, db.get(InterviewSession, view["id"]).applicant_id).status in ("in_progress", "needs_review")
 
     hr = c.post("/api/v1/hiring/session/start", json={}, headers=h).json()
     assert hr["hiring"]["interview_kind"] == "hr" and hr["progress"]["total_main"] == 3
     run_interview(hz, h, hr)
     assert c.post(f"/api/v1/interviews/{hr['id']}/finish", headers=h).json()["next_kind"] is None
     assert c.post("/api/v1/hiring/session/start", json={}, headers=h).status_code == 409  # no third attempt
+    with hz.Session() as db:
+        assert db.get(Applicant, db.get(InterviewSession, hr["id"]).applicant_id).status in ("completed", "needs_review")
 
     with hz.Session() as db:
         reps = db.query(InterviewReport).join(InterviewSession).filter(InterviewSession.id.in_([view["id"], hr["id"]])).all()
@@ -216,6 +235,7 @@ def test_full_hiring_flow(hz):
     assert row["complete"] and row["rank"] == 1 and row["accuracy"] is not None and row["style"] is not None
     assert row["suspicion"] is not None and set(row["interviews"]) == {"technical", "hr"}
     detail = c.get(f"/api/v1/org/applicants/{row['id']}", headers=hz.co).json()
+    assert detail["applicant"]["position_id"] == pid
     tech_rep = next(i for i in detail["interviews"] if i["kind"] == "technical")["report"]
     assert tech_rep["integrity"]["camera"] > 0 and tech_rep["style_breakdown"]["verbosity"] >= 0
     coding = next(q for q in tech_rep["questions"] if q["qtype"] == "coding")
@@ -346,6 +366,9 @@ def test_company_permissions_and_validation(hz):
     assert c.post("/api/v1/org/positions", json=bad, headers=hz.co).status_code == 422
     assert c.post("/api/v1/org/positions", json={**bad, "interview_types": "technical", "technical_questions": 3,
                                                  "coding_count": 2, "scenario_count": 1}, headers=hz.co).status_code == 422
+    no_cam = c.post("/api/v1/org/positions", json={"title": "Support", "specialization_slug": "software-engineering",
+                                                   "require_camera": False, "record_video": True}, headers=hz.co)
+    assert no_cam.status_code == 201 and no_cam.json()["record_video"] is False  # nothing to record without the camera
     opts = c.get("/api/v1/org/options", headers=hz.co).json()
     assert len(opts["specializations"]) == 64 and any(o["key"] == "sql" for o in opts["coding_categories"])
 

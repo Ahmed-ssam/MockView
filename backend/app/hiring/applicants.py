@@ -193,7 +193,7 @@ def add_applicant(db: Session, user_id: str, position_id: str, body: ApplicantIn
 
 
 def applicant_out(a: Applicant, invitations: list[Invitation] | None = None) -> dict:
-    return {"id": a.id, "full_name": a.full_name, "email": a.email, "phone": a.phone, "cv_url": a.cv_url,
+    return {"id": a.id, "position_id": a.position_id, "full_name": a.full_name, "email": a.email, "phone": a.phone, "cv_url": a.cv_url,
             "has_cv_text": bool(a.cv_text), "extra": a.extra, "source": a.source, "status": a.status, "flags": a.flags,
             "review_required": a.review_required, "decision": a.decision, "decision_note": a.decision_note,
             "created_at": a.created_at,

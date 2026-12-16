@@ -23,7 +23,7 @@ from app.db.models import (
     JobPosition, Organization, PositionQuestion, QuestionEvaluation,
 )
 from app.hiring.common import now, storage_dir
-from app.hiring.invitations import window
+from app.hiring.invitations import describe, window
 from app.hiring.questions import usable_questions
 from app.services.interview_engine import EngineError, _ordered, build_view, get_owned, slots_for
 from app.services.seed import ensure_interviewer_refs, ensure_profile, ensure_specialization
@@ -138,6 +138,11 @@ def _check_access(db: Session, user: CurrentUser) -> tuple[Invitation, Applicant
     a = db.get(Applicant, inv.applicant_id)
     pos = db.get(JobPosition, inv.position_id)
     return inv, a, pos, db.get(Organization, pos.org_id)
+
+
+def info(db: Session, user: CurrentUser) -> dict:
+    inv, *_ = _check_access(db, user)
+    return describe(db, inv)
 
 
 def start(db: Session, user: CurrentUser, provider: LLMProvider, kind: str | None = None):

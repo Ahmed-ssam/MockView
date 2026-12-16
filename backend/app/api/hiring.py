@@ -58,6 +58,12 @@ class StartIn(BaseModel):
     kind: str | None = None
 
 
+@router.get("/session", dependencies=S)
+def session_info(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The invitation behind an applicant token, with the company's current settings."""
+    return _wrap(db, lambda: sessions.info(db, user))
+
+
 @router.post("/session/start", dependencies=S)
 def start(body: StartIn, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db),
           provider: LLMProvider = Depends(get_provider)):

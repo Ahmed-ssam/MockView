@@ -222,7 +222,11 @@ def _context(db: Session, inv: Invitation) -> tuple[Applicant, JobPosition, Orga
 
 
 def lookup(db: Session, code: str) -> dict:
-    inv = _find(db, code)
+    return describe(db, _find(db, code))
+
+
+def describe(db: Session, inv: Invitation) -> dict:
+    """What the applicant may know about their invitation, always read fresh (the company can change settings)."""
     a, pos, org = _context(db, inv)
     opens, closes = window(inv)
     t = now()

@@ -61,6 +61,8 @@ class PositionIn(BaseModel):
 
     @model_validator(mode="after")
     def _check(self) -> "PositionIn":
+        if not self.require_camera:
+            self.record_video = False  # nothing to record without the camera
         if get_specialization(self.specialization_slug) is None:
             raise ValueError("unknown field (specialization)")
         if self.coding_count or self.scenario_count:

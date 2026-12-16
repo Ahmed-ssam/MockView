@@ -243,4 +243,17 @@ def after_report(db: Session, s: InterviewSession, report: InterviewReport) -> N
         a.review_required = True
         a.status = "needs_review"
     elif a.status not in ("needs_review",):
-        a.status = "completed"
+        a.status = "completed" if _sitting_over(db, s, pos) else "in_progress"
+
+
+def _sitting_over(db: Session, s: InterviewSession, pos: JobPosition) -> bool:
+    """True once every interview of the invitation has a report, or warnings ended the whole sitting."""
+    if s.terminated_reason and s.warning_count >= (pos.max_warnings or 5):
+        return True
+    inv = db.get(Invitation, s.invitation_id)
+    if inv is None:
+        return True
+    kinds = {"technical", "hr"} if inv.kinds == "both" else {inv.kinds}
+    done = {k for (k,) in db.query(InterviewSession.interview_kind).join(
+        InterviewReport, InterviewReport.session_id == InterviewSession.id).filter(InterviewSession.invitation_id == inv.id)}
+    return kinds <= done | {s.interview_kind}

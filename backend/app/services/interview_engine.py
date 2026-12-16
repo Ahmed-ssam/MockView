@@ -91,11 +91,16 @@ _CLOSING = {"en": "That was the last question. Thank you. Your answers are ready
 _HIRING_INTRO = {
     "en": "Hello, and welcome. Thank you for joining your {kind} interview for the {title} position at {company}. "
           "It takes about {minutes} minutes. We'll start with a short introduction, then I'll ask you {n} main "
-          "questions{extras}, and sometimes a follow-up. Your camera stays on for the whole interview, and a notice "
-          "will appear if anything needs your attention. Take your time, and answer in your own words.",
+          "questions{extras}, and sometimes a follow-up.{watch} Take your time, and answer in your own words.",
     "ar": "مرحباً وأهلاً بك. شكراً لانضمامك إلى مقابلة {kind} لوظيفة {title} في {company}. تستغرق المقابلة حوالي "
-          "{minutes} دقيقة. سنبدأ بتعريف قصير، ثم {n} أسئلة رئيسية{extras}، وأحياناً سؤال متابعة. تبقى الكاميرا "
-          "مفتوحة طوال المقابلة، وسيظهر تنبيه إذا احتاج أي شيء إلى انتباهك. خذ وقتك وأجب بكلماتك الخاصة.",
+          "{minutes} دقيقة. سنبدأ بتعريف قصير، ثم {n} أسئلة رئيسية{extras}، وأحياناً سؤال متابعة.{watch} "
+          "خذ وقتك وأجب بكلماتك الخاصة.",
+}
+_HIRING_WATCH = {
+    "camera": {"en": " Your camera stays on for the whole interview, and a notice will appear if anything needs your attention.",
+               "ar": " تبقى الكاميرا مفتوحة طوال المقابلة، وسيظهر تنبيه إذا احتاج أي شيء إلى انتباهك."},
+    "window": {"en": " Please stay in this window; a notice will appear if anything needs your attention.",
+               "ar": " يرجى البقاء في هذه النافذة، وسيظهر تنبيه إذا احتاج أي شيء إلى انتباهك."},
 }
 _HIRING_KIND = {"technical": {"en": "technical", "ar": "تقنية"}, "hr": {"en": "HR", "ar": "الموارد البشرية"}}
 _HIRING_INTRO_Q = {
@@ -103,8 +108,8 @@ _HIRING_INTRO_Q = {
     "ar": "لنبدأ، هل يمكنك أن تحدثني قليلاً عن نفسك ولماذا تهتم بوظيفة {title}؟",
 }
 _HIRING_CLOSING = {
-    "en": "That was the last question. Thank you, your answers have been submitted to {company}.",
-    "ar": "كان هذا آخر سؤال. شكراً لك، تم إرسال إجاباتك إلى {company}.",
+    "en": "That was the last question. Thank you. Submit your interview to {company} when you're ready.",
+    "ar": "كان هذا آخر سؤال. شكراً لك. أرسل مقابلتك إلى {company} عندما تكون جاهزاً.",
 }
 _SKIP_REPLY = {"en": "No problem, let's move on.", "ar": "لا بأس، لننتقل."}
 
@@ -128,7 +133,8 @@ def _intro(s: InterviewSession, spec_name: str, hiring: dict | None = None) -> s
             extras = (", including " if lang == "en" else "، منها ") + (" and " if lang == "en" else " و").join(parts)
         return _HIRING_INTRO[lang].format(kind=_HIRING_KIND[s.interview_kind or "technical"][lang],
                                           title=hiring["title"], company=hiring["company"], minutes=s.duration_min,
-                                          n=s.total_main, extras=extras)
+                                          n=s.total_main, extras=extras,
+                                          watch=_HIRING_WATCH["camera" if hiring["camera"] else "window"][lang])
     return (_INTRO[s.language].format(minutes=s.duration_min, field=spec_name)
             + _INTRO_EXTRA[s.personality_id][s.language])
 
@@ -141,7 +147,8 @@ def _hiring_meta(db: Session, s: InterviewSession) -> dict | None:
     org = db.get(Organization, s.org_id) if s.org_id else None
     qs = db.query(InterviewQuestion.qtype).filter_by(session_id=s.id, is_followup=False).all()
     return {"title": pos.title if pos else "", "company": org.name if org else "", "position": pos,
-            "coding": sum(1 for (t,) in qs if t == "coding"), "scenario": sum(1 for (t,) in qs if t == "scenario")}
+            "coding": sum(1 for (t,) in qs if t == "coding"), "scenario": sum(1 for (t,) in qs if t == "scenario"),
+            "camera": bool(pos.require_camera) if pos else True}
 
 
 PUBLIC_PAYLOAD_KEYS = {
