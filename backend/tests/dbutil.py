@@ -17,6 +17,8 @@ def make_engine():
         Base.metadata.create_all(eng)
         return eng
     eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    from app.db.session import configure_sqlite
+    configure_sqlite(eng, wal=False)  # same rules as the app: foreign keys enforced
     Base.metadata.create_all(eng)
     return eng
 
