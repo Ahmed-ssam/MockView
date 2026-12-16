@@ -21,6 +21,11 @@
 
 It runs on **your own computer** with **your own free Gemini API key**. There is no MockView server, no account and no hosting bill, and your interviews stay on your machine.
 
+MockView has **two sections**, chosen on the first screen:
+
+- **Practice interviews**: the personal coach described below, with progress tracking and a daily interview challenge.
+- **Company hiring**: companies create positions, import applicants from Google Forms, schedule and invite them, and review proctored interviews on a ranked dashboard. Applicants take the interview in the MockView desktop app. This section needs the hosted server (see *Company hiring*).
+
 <div align="center">
 <img src="docs/img/dashboard.png" alt="The MockView dashboard with your reports, score trend and interviewers" width="100%">
 </div>
@@ -61,6 +66,47 @@ Scores come from **fixed scoring rules** (version 1.0), not from the model's moo
 <div align="center">
 <img src="docs/img/report.png" alt="An interview report with the overall score and skills radar" width="100%">
 </div>
+
+## Practice: progress and daily challenges
+
+| Feature | What it does |
+|---|---|
+| Progress tracking | Practice streak, a weekly goal you set, 12 weeks of activity, score and response-style trend, your weakest skills first (with change since last time) and milestones |
+| Daily interview challenge | One new question a day in your field, scored with feedback, a stronger sample answer and a streak |
+| Response style | Every report and challenge rates *how* you answered: unnecessary verbosity, hesitation (filler words, speaking pace), use of technical terminology and how well ideas are organized, with feedback |
+
+## Company hiring
+
+```mermaid
+flowchart LR
+    A["Create a position<br/>(title, description, interviews)"] --> B["Import applicants<br/>(Google Forms CSV or Sheet)"]
+    B --> C["Questions: AI-written,<br/>your own (AI-reviewed) or both"]
+    C --> D["Schedule one applicant<br/>or a group"]
+    D --> E["E-mail invitations<br/>(code, time, app link)"]
+    E --> F["Applicant verifies<br/>(code + e-mailed OTP + device)"]
+    F --> G["Proctored interview<br/>in the desktop app"]
+    G --> H["Ranked dashboard<br/>and detailed reports"]
+```
+
+| Area | Details |
+|---|---|
+| Positions | Job title and description, field, seniority, language; technical interview, HR interview or both, in one sitting (HR starts right after technical) or on separate schedules; expected applicants and how many to accept |
+| Applicants | Import a Google Forms response export (CSV) or a shared Google Sheet link. Name, e-mail, phone and CV columns are found automatically (English or Arabic headers); every other answer is kept. Repeated submissions from the same e-mail are skipped |
+| Questions | The AI writes questions from the job title and description, or the company adds its own. Every company question is reviewed by the AI for clarity, fairness and whether it can be answered in an interview, with a suggested fix |
+| Live coding | The company picks the category (algorithms and data structures, debugging, SQL, backend, frontend, refactoring, object-oriented design, data processing, concurrency) from a dropdown, the language (10 to choose from) and the difficulty, or writes its own task with examples and hidden tests. The applicant writes code in an editor where pasting is blocked; the AI traces the hidden tests and reviews complexity and quality |
+| Scenario simulation | Realistic work situations (an incident, a difficult stakeholder, a design trade-off) with logs or messages, answered as the applicant would act |
+| Scheduling and invitations | Individual or group times, optional staggering, join window; e-mails with the date and time, a personal code and the app download link. Without an e-mail server the company can copy the codes |
+| Identity | One applicant, one attempt: a personal invitation code, a one-time code sent to the applicant's own e-mail, consent, and the invitation is locked to the first computer used. A code cannot be used on a second computer, and an interview cannot be taken twice |
+| Proctoring | Camera checks (no face, more than one person, looking away, covered camera, virtual camera), leaving the window, pasting, screen-capture protection and developer tools. Each problem shows a warning immediately; at 5 warnings (configurable) the interview ends |
+| Report | Three percentages per applicant: **answer accuracy**, **cheating suspicion** (camera and window signals, plus pasted or AI-generated-looking written answers) and **response style** |
+| Dashboard | All applicants ranked, the best ones highlighted, filters, per-applicant detail with answers, code review, warnings timeline, identity photo, CV and form answers, and an accept / shortlist / reject decision |
+| Recordings | The camera is recorded during the interview, but the recording is **kept only** when an applicant scores high **and** has a high cheating suspicion, so a person can review it. All other recordings are deleted when the report is ready. Kept recordings expire after 30 days (configurable) |
+
+Cheating suspicion is a signal for a human reviewer, not proof. MockView never rejects anyone automatically.
+
+## Automatic updates
+
+The desktop app updates itself in the background from this repository's GitHub Releases. It downloads a new version silently and installs it the next time the app closes, or after 30 minutes of inactivity when no interview is running, without any prompt or notification. Set `MOCKVIEW_DISABLE_UPDATES=1` to turn this off. Update activity is logged to `update.log` in the app's data folder.
 
 ## Screenshots
 
@@ -123,6 +169,7 @@ Your data and key are stored in `%APPDATA%\MockView` (Windows), `~/Library/Appli
 - Interview answers go to Google's Gemini API to generate questions and judgments, under your own key and Google's terms.
 - For voice answers, a short recording is sent to Google for transcription with your key. MockView does not save the audio.
 - Resumes are used only with your consent, and you can delete an interview, a resume or all your data at any time.
+- **Company interviews** (hosted server): applicants agree before starting that their camera, the interview window and their answers are monitored. Camera recordings are kept only for applicants flagged for human review and expire automatically; everything else is deleted when the report is ready. Companies can delete an applicant and all of their data at any time.
 
 ## Technical notes
 
@@ -135,7 +182,9 @@ Your data and key are stored in `%APPDATA%\MockView` (Windows), `~/Library/Appli
 
 ## Honest status
 
-Verified by the author: backend tests (SQLite and PostgreSQL), frontend tests, type-check, production build, and a Playwright end-to-end and axe accessibility suite. **Not verified by the author:** real Gemini calls, real microphones and voices, the Linux build, expert review of the question content for all 64 specializations, and legal review of the privacy and terms pages. The logo is an SVG recreation of the brand artwork.
+Verified by the author: backend tests (SQLite and PostgreSQL), frontend tests, type-check, production build, and a Playwright end-to-end and axe accessibility suite. The company hiring flow (position, CSV import, AI question review, scheduling, invitation, verification, interview room with coding and scenario questions, warnings, report and dashboard) was also run end to end in a browser against a local server in demo mode.
+
+Limits of the hiring features, stated plainly: coding answers are not executed on the server (the AI traces the hidden tests); camera face checks rely on the face detector built into the desktop app's browser engine and fall back to covered-camera checks where it is unavailable; AI-text detection is an estimate; identity is tied to the applicant's e-mail and computer, not to an ID document. E-mail delivery needs an SMTP server, and automatic updates need a GitHub Release built by the release workflow. **Not verified by the author:** real Gemini calls, real microphones and voices, the Linux build, expert review of the question content for all 64 specializations, and legal review of the privacy and terms pages. The logo is an SVG recreation of the brand artwork.
 
 ## For developers
 
@@ -157,6 +206,13 @@ pyinstaller desktop/mockview.spec --distpath desktop/dist
 cd electron && npm install && npx electron-builder
 ```
 Icons come from `desktop/assets/make_icons.py` (copy its outputs into `electron/build/`).
+
+To run the desktop shell against the API source without PyInstaller (development only):
+```bash
+cd electron && MOCKVIEW_SERVER=python MOCKVIEW_SERVER_ARGS='["../desktop/server_main.py"]' \
+  MOCKVIEW_WEB=../desktop/dist/web npx electron . --user-data-dir=/tmp/mockview-dev
+```
+`--user-data-dir` keeps a development run away from your installed app's data. Development runs never register the `mockview://` link handler and never update themselves.
 
 ### Hosted mode (Supabase login)
 ```bash
@@ -187,9 +243,13 @@ docker compose up --build     # db + backend :8000 + frontend :3000
 cd backend && pytest -q                                   # SQLite
 TEST_DATABASE_URL=postgresql+psycopg://u:p@host/db pytest -q   # PostgreSQL
 cd frontend && npx tsc --noEmit && npm test && npm run build
+cd electron && npm test                                   # desktop invitation links
 ./e2e/run.sh                                              # needs Chromium: npx playwright install chromium
 ```
 
+
+### Company hiring setup
+Company interviews run on the **hosted** server (they are switched off in local mode). In addition to the hosted-mode steps above, set in `backend/.env`: `SMTP_*` for invitation e-mails, `PUBLIC_APP_URL` (your web address), and optionally `HIRING_TOKEN_SECRET`, `MOCKVIEW_STORAGE_DIR` (a persistent volume for CVs and recordings) and `RECORDING_RETENTION_DAYS`. Add `http://localhost:3000` to `CORS_ORIGINS` so the desktop app can reach the server. Build the desktop app with `NEXT_PUBLIC_HIRING_API_URL` pointing at that server. See `backend/.env.example`, `frontend/.env.example` and `docs/DEPLOYMENT.md`.
 
 ### Operations notes
 - Run the backend with **one worker**: the write rate limiter is in-memory. Scale out only after moving it to Redis.
