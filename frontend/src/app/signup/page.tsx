@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AuthShell, Field, inputCls, Notice } from "@/components/AuthShell";
@@ -10,8 +10,10 @@ import { getSupabase } from "@/lib/supabase";
 import { useLocalMode } from "@/lib/localMode";
 import { signupSchema, type SignupValues } from "@/lib/validation";
 
-export default function SignupPage() {
+function Signup() {
   const router = useRouter();
+  const params = useSearchParams();
+  const [company, setCompany] = useState(params.get("as") === "company");
   const local = useLocalMode();
   useEffect(() => { if (local) router.replace("/dashboard"); }, [local, router]);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +29,10 @@ export default function SignupPage() {
     const { error } = await supabase.auth.signUp({
       email: v.email,
       password: v.password,
-      options: { data: { display_name: v.displayName }, emailRedirectTo: `${window.location.origin}/dashboard` },
+      options: {
+        data: { display_name: v.displayName, account_type: company ? "company" : "candidate" },
+        emailRedirectTo: `${window.location.origin}${company ? "/company/setup" : "/dashboard"}`,
+      },
     });
     if (error) return setError(error.message);
     setDone(true);
@@ -37,17 +42,23 @@ export default function SignupPage() {
     return (
       <AuthShell title="Check your email">
         <Notice kind="success">We sent a verification link. Open it to activate your account, then log in.</Notice>
-        <Link href="/login" className="btn-primary w-full justify-center">Go to log in</Link>
+        <Link href={company ? "/login?as=company" : "/login"} className="btn-primary w-full justify-center">Go to log in</Link>
       </AuthShell>
     );
   }
 
   return (
     <AuthShell
-      title="Create your account"
-      subtitle="Free to start. We only ask for what we need."
-      footer={<>Already registered? <Link href="/login" className="font-medium underline">Log in</Link></>}
+      title={company ? "Create a company account" : "Create your account"}
+      subtitle={company ? "Then add your company and your first position." : "Free to start. We only ask for what we need."}
+      footer={<>Already registered? <Link href={company ? "/login?as=company" : "/login"} className="font-medium underline">Log in</Link></>}
     >
+      <div role="radiogroup" aria-label="Account type" className="mb-5 grid grid-cols-2 gap-2 text-sm">
+        {[{ v: false, l: "I want to practise" }, { v: true, l: "I'm hiring for a company" }].map((o) => (
+          <button key={o.l} type="button" role="radio" aria-checked={company === o.v} onClick={() => setCompany(o.v)}
+            className={`rounded-control border px-3 py-2 ${company === o.v ? "border-navy bg-navy text-cream" : "border-border bg-white hover:border-slate-blue"}`}>{o.l}</button>
+        ))}
+      </div>
       {!supabase && <Notice kind="info">Authentication is not configured in this environment.</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
@@ -73,4 +84,8 @@ export default function SignupPage() {
       </form>
     </AuthShell>
   );
+}
+
+export default function SignupPage() {
+  return <Suspense fallback={null}><Signup /></Suspense>;
 }

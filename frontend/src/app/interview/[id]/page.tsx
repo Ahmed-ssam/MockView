@@ -40,6 +40,8 @@ export default function InterviewRoomPage() {
   const spokenRef = useRef(0); // how many messages have already been spoken
   const answerRef = useRef("");
   answerRef.current = answer;
+  // Delivery metrics for the response-style analysis (per question): speaking time, typing vs. pasting.
+  const metrics = useRef({ start: Date.now(), keys: 0, typed: 0, pasted: 0, pastes: 0, voiceMs: 0, voiceFrom: 0 });
 
   const lang = view?.language ?? "en";
   const speaker = useSpeaker(lang, view?.interviewer.voice_gender);
@@ -70,6 +72,12 @@ export default function InterviewRoomPage() {
   }, [view?.messages.length, joined, voiceMode, voiceOn]);
 
   useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [view?.messages.length, submitting, answer]);
+  useEffect(() => { metrics.current = { start: Date.now(), keys: 0, typed: 0, pasted: 0, pastes: 0, voiceMs: 0, voiceFrom: 0 }; }, [view?.current_question?.id]);
+  useEffect(() => {
+    const m = metrics.current;
+    if (dictation.listening) m.voiceFrom = Date.now();
+    else if (m.voiceFrom) { m.voiceMs += Date.now() - m.voiceFrom; m.voiceFrom = 0; }
+  }, [dictation.listening]);
 
   useEffect(() => {
     if (!showTimer || !view) return;
@@ -111,7 +119,14 @@ export default function InterviewRoomPage() {
     try {
       const token = await getAccessToken();
       if (!token) return router.replace(`/login?next=/interview/${id}`);
-      await api.submitAnswer(id, { text: skipped ? "" : text, skipped, source: usedVoice ? "voice" : "text" }, token);
+      const m = metrics.current;
+      await api.submitAnswer(id, {
+        text: skipped ? "" : text, skipped, source: usedVoice ? "voice" : "text",
+        metrics: skipped ? undefined : {
+          duration_s: Math.round(usedVoice ? m.voiceMs / 1000 : (Date.now() - m.start) / 1000),
+          keystrokes: m.keys, typed_chars: m.typed, pasted_chars: m.pasted, paste_events: m.pastes,
+        },
+      }, token);
       setAnswer("");
       setUsedVoice(false);
       dictation.clearError();
@@ -310,7 +325,12 @@ export default function InterviewRoomPage() {
                   <textarea id="answer" ref={inputRef} rows={5} dir={dir} value={answer} maxLength={MAX}
                     disabled={submitting} readOnly={dictation.listening || dictation.busy}
                     onChange={(e) => setAnswer(e.target.value)}
-                    onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void send(false); } }}
+                    onPaste={(e) => { metrics.current.pasted += e.clipboardData.getData("text").length; metrics.current.pastes += 1; }}
+                    onKeyDown={(e) => {
+                      metrics.current.keys += 1;
+                      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) metrics.current.typed += 1;
+                      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void send(false); }
+                    }}
                     className="w-full rounded-control border border-border bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-blue focus:ring-2 focus:ring-soft-blue/50 disabled:opacity-60 read-only:bg-cream"
                     placeholder={micAvailable ? "Your spoken answer appears here" : "Type your answer. Ctrl+Enter to submit."} />
                   <p className="mt-1 text-xs text-navy/75">{answer.length} / {MAX}</p>
@@ -342,7 +362,7 @@ export default function InterviewRoomPage() {
             <div className="card mt-4 p-6 text-center">
               <h2 className="font-serif text-xl">Interview complete</h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-navy/75">
-                All 10 questions are answered and saved. Generate your report to see your scores, radar chart and study plan.
+                All {view.progress.total_main} questions are answered and saved. Generate your report to see your scores, radar chart and study plan.
               </p>
               {finishError && <p role="alert" className="mt-3 text-sm text-danger">{finishError}</p>}
               <button type="button" onClick={finishInterview} disabled={finishing}

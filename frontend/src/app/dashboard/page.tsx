@@ -12,6 +12,7 @@ import { getSupabase } from "@/lib/supabase";
 import { isLocalMode } from "@/lib/localMode";
 import { KeyBanner } from "@/components/KeyBanner";
 import { EmptyHistory, Hero, HowItWorks, SideTips } from "@/components/panels";
+import { PracticeStrip } from "@/components/practice/PracticeStrip";
 
 type State = { status: "loading" } | { status: "unconfigured" } | { status: "ready"; name: string; local?: boolean };
 
@@ -86,18 +87,23 @@ export default function DashboardPage() {
       <header className="bg-navy text-cream">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
           <Logo variant="compact" tone="dark" />
-          {state.local ? (
-            <Link href="/settings" className="text-sm text-cream/85 hover:text-cream">Settings</Link>
-          ) : (
-            <button type="button" onClick={logout} className="inline-flex items-center gap-2 text-sm text-cream/85 hover:text-cream">
-              <LogOut size={16} aria-hidden /> Log out
-            </button>
-          )}
+          <nav aria-label="Practice" className="flex items-center gap-5 text-sm">
+            <Link href="/challenge" className="text-cream/85 hover:text-cream">Daily challenge</Link>
+            <Link href="/progress" className="text-cream/85 hover:text-cream">Progress</Link>
+            {state.local ? (
+              <Link href="/settings" className="text-cream/85 hover:text-cream">Settings</Link>
+            ) : (
+              <button type="button" onClick={logout} className="inline-flex items-center gap-2 text-cream/85 hover:text-cream">
+                <LogOut size={16} aria-hidden /> Log out
+              </button>
+            )}
+          </nav>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-5 py-10">
         <Hero title={state.local ? "Welcome back" : `Welcome, ${state.name}`} hasHistory={!!hist && hist.items.length > 0} />
         <div className="mt-4"><KeyBanner /></div>
+        <div className="mt-6"><PracticeStrip /></div>
         {error && <p role="alert" className="mt-4 rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
         {!hist && !error && <p className="mt-6 text-sm text-navy/70">Loading your interviews…</p>}
 

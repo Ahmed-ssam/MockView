@@ -7,6 +7,7 @@ import { PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, Responsi
 import { api, ApiError, type Report } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
 import { SiteNav } from "@/components/SiteNav";
+import { StyleSection } from "@/components/report/StyleSection";
 
 const PRIORITY: Record<string, string> = { high: "bg-danger/10 text-danger", medium: "bg-sand/60 text-navy", recommended: "bg-soft-blue/40 text-navy" };
 
@@ -93,6 +94,11 @@ export default function ReportPage() {
             <div className="rounded-control border border-border p-4 text-center"><p className="text-xl font-semibold">{report.questions.length} + {report.questions.filter((q) => q.followup).length}</p><p className="text-xs text-navy/75">Main questions + follow-ups</p></div>
           </div>
           <p className="mt-3 text-xs text-navy/75">A practice summary, not a hiring prediction. Calculated by fixed scoring rules (v{report.scoring_version}).</p>
+          {report.style_breakdown && (
+            <div className="mt-4">
+              <StyleSection pctValue={report.style_pct ?? null} breakdown={report.style_breakdown} title="Response style (how you answered)" />
+            </div>
+          )}
         </Section>
 
         <Section n={2} title="Skills radar">

@@ -1,0 +1,24 @@
+"use client";
+
+/** What the MockView desktop app adds to its own window (electron/preload.js). Absent in a normal browser. */
+export type DesktopBridge = {
+  isDesktop: true;
+  version: string;
+  /** A random id created once per installation and kept in the app's data folder. */
+  deviceId(): Promise<string>;
+  /** How many screens are connected. */
+  displays(): Promise<number>;
+  /** Interview lock: full screen, and the window is hidden from screen capture and sharing apps. */
+  lock(): Promise<void>;
+  unlock(): Promise<void>;
+  /** Tells the app an interview is running, so a downloaded update waits until it ends. */
+  setBusy(busy: boolean): void;
+  /** Called when developer tools are opened in the window. Returns an unsubscribe function. */
+  onDevtools(cb: () => void): () => void;
+};
+
+export function desktop(): DesktopBridge | null {
+  if (typeof window === "undefined") return null;
+  const b = (window as unknown as { mockview?: DesktopBridge }).mockview;
+  return b && b.isDesktop ? b : null;
+}

@@ -179,7 +179,9 @@ export function useSpeaker(lang: Lang, defaultGender?: Gender) {
   return { speak, cancel, speaking, noVoice };
 }
 
-export function useDictation(lang: Lang, onText: (full: string) => void) {
+/** `transcriber` replaces the default desktop transcription (the local server); company interviews use the hosted one. */
+export function useDictation(lang: Lang, onText: (full: string) => void,
+  transcriber?: (audio: Blob, lang: Lang) => Promise<string>) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);               // desktop app: the recording is being transcribed
@@ -195,6 +197,8 @@ export function useDictation(lang: Lang, onText: (full: string) => void) {
   const restarts = useRef({ count: 0, last: 0 });
   const cb = useRef(onText);
   cb.current = onText;
+  const tx = useRef(transcriber);
+  tx.current = transcriber;
 
   const fail = useCallback((msg: string) => {
     want.current = false;
@@ -224,7 +228,8 @@ export function useDictation(lang: Lang, onText: (full: string) => void) {
         if (blob.size < 1500) { setError(VOICE_MESSAGES.silent); return resolve(); }
         setBusy(true);
         try {
-          const text = await api.transcribe(blob, lang, (await getAccessToken()) ?? "local");
+          const text = tx.current ? await tx.current(blob, lang)
+            : await api.transcribe(blob, lang, (await getAccessToken()) ?? "local");
           if (text) cb.current((base.current + text).trim()); else setError(VOICE_MESSAGES.silent);
         } catch (e) { setError(e instanceof ApiError ? e.message : VOICE_MESSAGES.generic); }
         setBusy(false);

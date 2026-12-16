@@ -22,12 +22,22 @@ export type Personality = { key: string; name: string; summary: string; traits: 
 export type ExperienceLevel = { key: string; name: string; summary: string };
 export type Avatar = { id: string; role_title: string; role_ar: string; asset_url: string; voice_gender: "male" | "female" };
 
+export type CodingPayload = {
+  title: string; statement: string; language: string; starter_code?: string;
+  examples: { input: string; output: string; explanation?: string }[]; constraints?: string[];
+};
+export type ScenarioPayload = {
+  title: string; role: string; situation: string; artifacts: { label: string; content: string }[]; task: string;
+};
+export type QuestionType = "verbal" | "coding" | "scenario";
 export type QuestionOut = {
   id: string; // "intro" for the warm-up introduction
   position: number; // 0 for the introduction
   text: string;
   is_followup: boolean;
   kind: "intro" | "main" | "followup";
+  qtype?: QuestionType;
+  payload?: CodingPayload | ScenarioPayload | null;
 };
 export type Message = { role: "interviewer" | "candidate"; text: string; question_id: string | null };
 export type Progress = { answered_main: number; total_main: number; current_position: number | null };
@@ -48,6 +58,20 @@ export type InterviewView = {
   messages: Message[];
   ready_to_finish: boolean;
   started_at: string;
+  context?: "practice" | "hiring" | "challenge";
+  hiring?: HiringInfo | null;
+};
+export type HiringInfo = {
+  company: string; position_title: string; interview_kind: "technical" | "hr"; max_warnings: number;
+  warning_count: number; require_camera: boolean; record_video: boolean; terminated_reason: string | null;
+  next_kind: "technical" | "hr" | null;
+};
+/** Delivery numbers only the app can measure; the server keeps known keys and bounds every value. */
+export type AnswerMetrics = Partial<Record<"duration_s" | "long_pauses" | "pause_count" | "pasted_chars" | "typed_chars"
+  | "paste_events" | "keystrokes" | "edits" | "focus_losses", number>>;
+export type AnswerBody = {
+  text: string; skipped: boolean; source: "text" | "voice";
+  code?: string; code_language?: string; metrics?: AnswerMetrics;
 };
 export type AnswerResult = {
   interviewer_message: string;
@@ -74,12 +98,18 @@ export function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-async function request<T>(path: string, init?: RequestInit & { token?: string }): Promise<T> {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (init?.token) headers.Authorization = `Bearer ${init.token}`;
+export type RequestOptions = RequestInit & { token?: string; base?: string; extraHeaders?: Record<string, string> };
+
+/** One place for every call to a MockView server. `base` selects another server (the hosted hiring API);
+ *  a FormData body is sent as multipart, letting the browser set the boundary. */
+export async function request<T>(path: string, init?: RequestOptions): Promise<T> {
+  const { token, base, extraHeaders, ...rest } = init ?? {};
+  const headers: Record<string, string> = { ...(extraHeaders ?? {}) };
+  if (!(rest.body instanceof FormData)) headers["Content-Type"] = "application/json";
+  if (token) headers.Authorization = `Bearer ${token}`;
   let res: Response;
   try {
-    res = await fetch(`${BASE}/api/v1${path}`, { ...init, headers, cache: "no-store" });
+    res = await fetch(`${base ?? BASE}/api/v1${path}`, { ...rest, headers, cache: "no-store" });
   } catch {
     throw new ApiError(0, "Cannot reach the MockView server. Please try again.");
   }
@@ -91,11 +121,28 @@ async function request<T>(path: string, init?: RequestInit & { token?: string })
   return res.json() as Promise<T>;
 }
 
+export type StyleScores = {
+  verbosity: number; hesitation: number; terminology: number; organization: number; score: number; feedback: string;
+  metrics?: Record<string, number | string>;
+};
+export type CodeReview = { tests_passed: number; tests_total: number; time_complexity: string; quality: number; issues: string[] };
 export type ReportQuestion = {
   id: string; position: number; category: string; question: string; answer: string; skipped: boolean;
   score: number; verdict: string; did_well: string[]; missing: string[]; incorrect_statements: string[];
   explanation: string; expected_elements: string[]; improved_answer: string; tip: string;
+  qtype?: QuestionType; code?: string | null; code_language?: string | null; code_review?: CodeReview | null;
+  style?: StyleScores | null; source?: string; ai_text_likelihood?: number | null;
+  material?: CodingPayload | ScenarioPayload | null;
   followup: Omit<ReportQuestion, "position" | "category" | "followup"> | null;
+};
+export type StyleBreakdown = {
+  verbosity: number; hesitation: number; terminology: number; organization: number; feedback: string[];
+  measured?: { answers: number; filler_per_100: number; avg_words: number; avg_wpm: number | null; long_pauses: number };
+};
+export type IntegrityView = {
+  overall: number | null; camera: number | null; text: number | null; warnings: number; terminated_reason: string | null;
+  detail: { warnings: number; max_warnings: number; critical_events: number; events_by_kind: Record<string, number>;
+    terminated: boolean; note: string } | null;
 };
 export type Report = {
   id: string; specialization: string; level: string; difficulty: string; language: string; mode: string;
@@ -108,7 +155,33 @@ export type Report = {
   questions: ReportQuestion[];
   recommendations: { priority: "high" | "medium" | "recommended"; topic: string; explanation: string; why_it_matters: string; activity: string; expected_improvement: string }[];
   roadmap: { step: number; focus: string; priority: string; activity: string }[];
+  context?: "practice" | "hiring" | "challenge"; interview_kind?: "technical" | "hr" | null; total_main?: number;
+  accuracy_pct?: number; style_pct?: number | null; style_breakdown?: StyleBreakdown | null;
+  integrity?: IntegrityView | null;
 };
+
+export type ProgressGoal = { weekly_interviews: number; weekly_challenges: number; target_score: number; focus_slug: string | null };
+export type ProgressData = {
+  streak: { current: number; best: number; active_today: boolean };
+  goal: ProgressGoal;
+  week: { interviews: number; challenges: number; starts: string };
+  activity: { date: string; interviews: number; challenges: number }[];
+  totals: { interviews: number; real_interviews: number; challenges: number; average: number | null; best: number | null; challenge_average: number | null };
+  score_trend: { id: string; date: string; score: number; style: number | null; specialization: string }[];
+  skills: { skill: string; first: number; latest: number; delta: number | null; assessments: number; points: { date: string; score: number }[] }[];
+  fields: { specialization: string; interviews: number; average: number; best: number; latest: number; last: string }[];
+  milestones: { key: string; label: string; achieved: boolean }[];
+};
+export type ChallengeAttempt = {
+  score: number; verdict: string; answer: string; demo_mode: boolean; created_at: string;
+  feedback: { did_well: string[]; missing: string[]; explanation: string; improved_answer: string; tip: string;
+    expected_elements: string[]; style: StyleScores };
+};
+export type Challenge = {
+  id: string; day: string; field: { slug: string; name: string }; category: string; text: string; demo_mode: boolean;
+  attempt: ChallengeAttempt | null; streak: { current: number; best: number; active_today: boolean };
+};
+export type ChallengeHistoryItem = { day: string; field: string; category: string; question: string; score: number; verdict: string; demo_mode: boolean };
 
 export type HistoryItem = {
   id: string; specialization: string; level: string; difficulty: string; mode: string;
@@ -183,7 +256,7 @@ export const api = {
   createInterview: (config: unknown, token: string) =>
     request<InterviewView>("/interviews", { method: "POST", body: JSON.stringify(config), token }),
   interview: (id: string, token: string) => request<InterviewView>(`/interviews/${encodeURIComponent(id)}`, { token }),
-  submitAnswer: (id: string, body: { text: string; skipped: boolean; source: "text" | "voice" }, token: string) =>
+  submitAnswer: (id: string, body: AnswerBody, token: string) =>
     request<AnswerResult>(`/interviews/${encodeURIComponent(id)}/answers`, {
       method: "POST", body: JSON.stringify(body), token,
     }),
@@ -233,4 +306,12 @@ export const api = {
   testKey: (body: { api_key?: string; model?: string }) =>
     request<{ ok: boolean; message: string }>("/settings/test", { method: "POST", body: JSON.stringify(body) }),
   adminAudit: (token: string) => request<AuditEntry[]>("/admin/audit?limit=20", { token }),
+  progress: (token: string) => request<ProgressData>("/progress", { token }),
+  setGoal: (goal: ProgressGoal, token: string) =>
+    request<ProgressGoal>("/progress/goal", { method: "PUT", body: JSON.stringify(goal), token }),
+  challengeToday: (field: string | null, token: string) =>
+    request<Challenge>(`/challenge/today${field ? `?field=${encodeURIComponent(field)}` : ""}`, { token }),
+  answerChallenge: (id: string, body: { text: string; source: "text" | "voice"; metrics?: AnswerMetrics }, token: string) =>
+    request<Challenge>(`/challenge/${encodeURIComponent(id)}/answer`, { method: "POST", body: JSON.stringify(body), token }),
+  challengeHistory: (token: string) => request<ChallengeHistoryItem[]>("/challenge/history", { token }),
 };
