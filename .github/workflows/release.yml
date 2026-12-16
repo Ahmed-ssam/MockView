@@ -1,7 +1,8 @@
 name: release
 # Builds the MockView desktop installers and attaches them to a GitHub Release.
-#   Windows: MockView-Setup-<version>.exe  (installs, adds a MockView icon to the Desktop and Start menu)
-#   macOS:   MockView-<version>.dmg (drag to Applications)   Linux: MockView-<version>.AppImage
+#   Windows: MockView_installer.exe (installs, adds a MockView icon to the Desktop and Start menu)
+#   Linux:   MockView.AppImage
+# The names carry no version, so .../releases/latest/download/MockView_installer.exe always points at the newest one.
 # Trigger: push a tag like v1.0.0 (or run manually from the Actions tab).
 # The app version comes from the tag, and latest*.yml + .blockmap files are attached so installed apps
 # update themselves silently (see electron/updater.js). Always tag a higher version than the last release.
