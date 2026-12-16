@@ -15,6 +15,7 @@ from app.ai.provider import get_provider
 from app.api import admin, history, interviewers, interviews, me, resumes, specializations
 from app.api import hiring as hiring_api
 from app.api import org as org_api
+from app.api import practice as practice_api
 from app.core.ratelimit import RateLimiter
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
@@ -72,6 +73,7 @@ app.include_router(history.router, prefix="/api/v1")
 app.include_router(resumes.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
 app.include_router(me.router, prefix="/api/v1")
+app.include_router(practice_api.router, prefix="/api/v1")
 app.include_router(org_api.router, prefix="/api/v1")
 app.include_router(hiring_api.router, prefix="/api/v1")
 from app.api import transcribe as _transcribe  # noqa: E402
