@@ -9,5 +9,6 @@ __pycache__/
 .pytest_cache/
 data/
 desktop/dist/
+desktop/live/
 desktop/build/
 electron/dist/

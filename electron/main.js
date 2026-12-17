@@ -1,26 +1,41 @@
 // MockView desktop app (Electron). Starts the local API and web servers, then shows MockView in its own window.
 // No browser, no address bar: this window, its taskbar icon and its desktop shortcut are MockView's own.
-const { app, BrowserWindow, Menu, dialog, ipcMain, screen, shell, session } = require("electron");
+//
+// The window always talks to localhost:3000 (pages) and localhost:8000 (API). Those are small proxies (proxy.js)
+// in front of the real server processes, which run on free ports (services.js). A live update (live.js) starts the
+// new version next to the old one and switches over once it answers: the app is updated without a restart.
+const { app, BrowserWindow, Menu, dialog, ipcMain, net: electronNet, screen, shell, session } = require("electron");
 const { spawn } = require("child_process");
 const crypto = require("crypto");
 const fs = require("fs");
 const net = require("net");
 const path = require("path");
 const { PROTOCOL, pathFromLink } = require("./links");
-const { startSilentUpdates } = require("./updater");
+const { startSilentUpdates, fileLogger } = require("./updater");
 const windowWatch = require("./windows");
+const { createProxy } = require("./proxy");
+const { createService } = require("./services");
+const live = require("./live");
 
+// Raise "shellApi" in package.json whenever main.js or preload.js change in a way new pages or a new API rely on.
+// Live updates built for a higher level wait for the full installer instead.
+const SHELL_API = require("./package.json").shellApi || 1;
 const API_PORT = 8000, WEB_PORT = 3000;
 const ORIGIN = `http://localhost:${WEB_PORT}`;
 const RES = app.isPackaged ? process.resourcesPath : path.join(__dirname, "..", "desktop", "dist");
-const SERVER = process.env.MOCKVIEW_SERVER || path.join(RES, "server", process.platform === "win32" ? "MockView-server.exe" : "MockView-server");
+const SERVER_EXE = process.platform === "win32" ? "MockView-server.exe" : "MockView-server";
+const BUNDLED = { version: app.getVersion(), web: process.env.MOCKVIEW_WEB || path.join(RES, "web"), server: path.join(RES, "server") };
 // Development: run the API from source, e.g. MOCKVIEW_SERVER=python MOCKVIEW_SERVER_ARGS='["desktop/server_main.py"]'.
-const SERVER_ARGS = !app.isPackaged && process.env.MOCKVIEW_SERVER_ARGS ? JSON.parse(process.env.MOCKVIEW_SERVER_ARGS) : [];
-const WEB = process.env.MOCKVIEW_WEB || path.join(RES, "web");
+const DEV_SERVER = !app.isPackaged && process.env.MOCKVIEW_SERVER ? process.env.MOCKVIEW_SERVER : null;
+const DEV_SERVER_ARGS = DEV_SERVER && process.env.MOCKVIEW_SERVER_ARGS ? JSON.parse(process.env.MOCKVIEW_SERVER_ARGS) : [];
 const ICON = path.join(__dirname, "build", "icon.png");
+// Pages where an interview runs: never switch versions underneath them.
+const INTERVIEW_PAGE = /^\/(assessment|interview\/[^/]+)\/?$/;
 
 let win = null, splash = null, quitting = false, busy = false, locked = false, pendingPath = null, watch = null;
-const children = [];
+let content = null, api = null, web = null;
+const proxies = [];
+const log = (() => { let l = null; return (m) => { try { (l = l || fileLogger()).info(m); } catch { /* never break the app */ } }; })();
 
 function openPath(p) {
   if (!p) return;
@@ -56,7 +71,8 @@ function startWindowWatch() {
   void watch.start();
 }
 function registerBridge() {
-  ipcMain.on("mv:version", (e) => { e.returnValue = fromApp(e) ? app.getVersion() : ""; });
+  ipcMain.on("mv:version", (e) => { e.returnValue = fromApp(e) ? (content ? content.version : app.getVersion()) : ""; });
+  ipcMain.on("mv:shell-api", (e) => { e.returnValue = fromApp(e) ? SHELL_API : 0; });
   ipcMain.handle("mv:device-id", (e) => (fromApp(e) ? deviceId() : null));
   ipcMain.handle("mv:displays", (e) => (fromApp(e) ? screen.getAllDisplays().length : 1));
   ipcMain.handle("mv:lock", (e) => {
@@ -86,14 +102,6 @@ function portOpen(port) {
     s.setTimeout(500, () => { s.destroy(); resolve(false); });
   });
 }
-async function waitForPort(port, ms) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await portOpen(port)) return true;
-    await new Promise((r) => setTimeout(r, 250));
-  }
-  return false;
-}
 
 function logStream(name) {
   const dir = app.getPath("userData");
@@ -101,32 +109,79 @@ function logStream(name) {
   return fs.openSync(path.join(dir, name), "a");
 }
 
-function startServices() {
-  const dataDir = app.getPath("userData");
-  const api = spawn(SERVER, SERVER_ARGS, {
-    env: { ...process.env, MOCKVIEW_DATA_DIR: dataDir, MOCKVIEW_WEB_ORIGIN: ORIGIN },
+function spawnApi(dir, port) {
+  const dev = DEV_SERVER && path.resolve(dir) === path.resolve(BUNDLED.server);
+  return spawn(dev ? DEV_SERVER : path.join(dir, SERVER_EXE), dev ? DEV_SERVER_ARGS : [], {
+    env: { ...process.env, MOCKVIEW_DATA_DIR: app.getPath("userData"), MOCKVIEW_WEB_ORIGIN: ORIGIN, MOCKVIEW_API_PORT: String(port) },
     windowsHide: true, stdio: ["ignore", logStream("server-out.log"), logStream("server-out.log")],
   });
-  // The web server runs on Electron's own built-in Node, so no separate Node install is needed.
-  const web = spawn(process.execPath, [path.join(WEB, "server.js")], {
-    cwd: WEB, windowsHide: true, stdio: ["ignore", logStream("web.log"), logStream("web.log")],
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", HOSTNAME: "127.0.0.1", PORT: String(WEB_PORT), NODE_ENV: "production" },
+}
+// The web server runs on Electron's own built-in Node, so no separate Node install is needed.
+function spawnWeb(dir, port) {
+  return spawn(process.execPath, [path.join(dir, "server.js")], {
+    cwd: dir, windowsHide: true, stdio: ["ignore", logStream("web.log"), logStream("web.log")],
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production" },
   });
-  for (const [name, child] of [["API", api], ["web", web]]) {
-    children.push(child);
-    child.on("error", (e) => fatal(`The MockView ${name} server could not start: ${e.message}`));
-    child.on("exit", (code) => { if (!quitting) fatal(`The MockView ${name} server stopped unexpectedly (code ${code}).\nDetails: ${app.getPath("userData")}`); });
-  }
+}
+
+async function startProxiesAndServices() {
+  const onCrash = (name, code) => fatal(`The MockView ${name} server stopped unexpectedly (code ${code}).\nDetails: ${app.getPath("userData")}`);
+  const apiProxy = createProxy({ port: API_PORT }), webProxy = createProxy({ port: WEB_PORT });
+  await apiProxy.listen();
+  await webProxy.listen();
+  proxies.push(apiProxy, webProxy);
+  api = createService({ name: "API", proxy: apiProxy, spawnAt: spawnApi, healthPath: "/health", onCrash, log });
+  web = createService({ name: "web", proxy: webProxy, spawnAt: spawnWeb, healthPath: "/", onCrash, log });
+
+  const dataDir = app.getPath("userData");
+  content = live.resolveContent({ bundled: BUNDLED, shellApi: SHELL_API, state: live.readState(dataDir) });
+  if ((await api.start(content.server.dir)) && (await web.start(content.web.dir))) { live.cleanup(dataDir, content); return true; }
+  if (!content.live) return false;
+  // A live update that doesn't start is set aside, and the installed version runs instead.
+  log(`live: ${content.version} didn't start; using the installed ${BUNDLED.version}`);
+  live.markFailed(dataDir, content.version);
+  api.stop(); web.stop();
+  content = live.resolveContent({ bundled: BUNDLED, shellApi: SHELL_API, state: null });
+  return (await api.start(content.server.dir)) && (await web.start(content.web.dir));
 }
 
 function stopServices() {
   quitting = true;
-  for (const c of children) {
-    try {
-      if (process.platform === "win32" && c.pid) spawn("taskkill", ["/pid", String(c.pid), "/f", "/t"], { windowsHide: true });
-      else c.kill("SIGTERM");
-    } catch { /* already gone */ }
-  }
+  if (api) api.stop();
+  if (web) web.stop();
+  for (const p of proxies) void p.close();
+}
+
+/** Switching versions now won't disturb anything: no interview is running or open. */
+function safeToSwitch() {
+  if (busy || locked) return false;
+  if (!win || win.isDestroyed()) return true;
+  try { return !INTERVIEW_PAGE.test(new URL(win.webContents.getURL()).pathname); } catch { return false; }
+}
+
+function startLiveUpdates() {
+  const enabled = app.isPackaged ? process.env.MOCKVIEW_DISABLE_UPDATES !== "1" : !!process.env.MOCKVIEW_LIVE_URL;
+  if (!enabled) return;
+  const updater = live.createLiveUpdater({
+    dataDir: app.getPath("userData"), shellApi: SHELL_API, platformKey: `${process.platform}-${process.arch}`, log,
+    base: (!app.isPackaged && process.env.MOCKVIEW_LIVE_URL) || undefined,
+    fetchImpl: (url) => electronNet.fetch(url),
+    current: () => content,
+    isSafe: safeToSwitch,
+    apply: async (next) => {
+      const before = content;
+      if (next.changed.server && !(await api.start(next.server.dir))) return false;
+      if (next.changed.web && !(await web.start(next.web.dir))) {
+        if (next.changed.server) await api.start(before.server.dir); // keep the API and pages from the same version
+        return false;
+      }
+      content = { ...next, live: true };
+      // Open pages load the new version on their next page change.
+      if (next.changed.web && win && !win.isDestroyed()) win.webContents.send("mv:live-update", { version: next.version });
+      return true;
+    },
+  });
+  updater.start();
 }
 
 function fatal(message) {
@@ -185,11 +240,21 @@ function createWindow() {
   pendingPath = null;
 }
 
-async function smokeTest() {  // developer/CI check: MOCKVIEW_SMOKE=1 loads the app, optionally runs a script, saves a screenshot, exits
+// Developer/CI check: MOCKVIEW_SMOKE=1 loads the app, optionally runs a script (MOCKVIEW_SMOKE_JS) and, after the
+// next page load, a second one (MOCKVIEW_SMOKE_JS_AFTER), saves a screenshot, prints the results and exits.
+async function smokeTest() {
   await new Promise((r) => win.webContents.once("did-finish-load", r));
   await new Promise((r) => setTimeout(r, Number(process.env.MOCKVIEW_SMOKE_WAIT || 3000)));
   const out = { userAgentHasElectron: /Electron\//.test(await win.webContents.executeJavaScript("navigator.userAgent")), title: win.getTitle() };
-  if (process.env.MOCKVIEW_SMOKE_JS) out.script = await win.webContents.executeJavaScript(fs.readFileSync(process.env.MOCKVIEW_SMOKE_JS, "utf8"));
+  const run = (file) => win.webContents.executeJavaScript(fs.readFileSync(file, "utf8")).catch((e) => ({ error: e.message }));
+  if (process.env.MOCKVIEW_SMOKE_JS_AFTER) {
+    const loaded = new Promise((r) => win.webContents.once("did-finish-load", r));
+    if (process.env.MOCKVIEW_SMOKE_JS) out.script = await run(process.env.MOCKVIEW_SMOKE_JS);
+    await Promise.race([loaded, new Promise((r) => setTimeout(r, 15000))]);
+    await new Promise((r) => setTimeout(r, 1500));
+    out.after = await run(process.env.MOCKVIEW_SMOKE_JS_AFTER);
+  } else if (process.env.MOCKVIEW_SMOKE_JS) out.script = await run(process.env.MOCKVIEW_SMOKE_JS);
+  out.content = content && { version: content.version, live: content.live };
   if (process.env.MOCKVIEW_SMOKE_SHOT) fs.writeFileSync(process.env.MOCKVIEW_SMOKE_SHOT, (await win.webContents.capturePage()).toPNG());
   console.log("SMOKE " + JSON.stringify(out));
   stopServices(); app.exit(0);
@@ -222,13 +287,12 @@ if (!gotLock) { app.quit(); } else {
       if (await portOpen(p)) return fatal(`Port ${p} is already in use by another program (or MockView is already running). Close it and try again.`);
     }
     showSplash();
-    startServices();
-    if (!(await waitForPort(API_PORT, 60000)) || !(await waitForPort(WEB_PORT, 60000))) {
+    if (!(await startProxiesAndServices())) {
       return fatal(`MockView did not start in time.\nDetails: ${app.getPath("userData")}`);
     }
     createWindow();
-    if (process.env.MOCKVIEW_SMOKE === "1") void smokeTest();
-    else startSilentUpdates({ isBusy: () => busy, beforeRestart: stopServices });
+    if (process.env.MOCKVIEW_SMOKE === "1") { void smokeTest(); if (process.env.MOCKVIEW_LIVE_URL) startLiveUpdates(); }
+    else { startSilentUpdates(); startLiveUpdates(); }
   });
   app.on("window-all-closed", () => app.quit());
   app.on("before-quit", stopServices);

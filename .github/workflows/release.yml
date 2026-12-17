@@ -4,8 +4,10 @@ name: release
 #   Linux:   MockView.AppImage
 # The names carry no version, so .../releases/latest/download/MockView_installer.exe always points at the newest one.
 # Trigger: push a tag like v1.0.0 (or run manually from the Actions tab).
-# The app version comes from the tag, and latest*.yml + .blockmap files are attached so installed apps
-# update themselves silently (see electron/updater.js). Always tag a higher version than the last release.
+# The app version comes from the tag. Two kinds of update files are attached:
+#   live-<platform>.json + live-*.tar.gz   new pages and local API, applied while the app runs (electron/live.js)
+#   latest*.yml + .blockmap                 the full installer, installed when the app is closed (electron/updater.js)
+# Always tag a higher version than the last release.
 on:
   push: { tags: ["v*"] }
   workflow_dispatch:
@@ -16,10 +18,15 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, name: windows, flag: --win }
-          - { os: ubuntu-22.04, name: linux, flag: --linux }
+          - { os: windows-latest, name: windows, flag: --win, live: win32-x64 }
+          - { os: ubuntu-22.04, name: linux, flag: --linux, live: linux-x64 }
     runs-on: ${{ matrix.os }}
     defaults: { run: { shell: bash } }
+    env:
+      NEXT_PUBLIC_API_URL: "http://localhost:8000"
+      # Company interviews run on the hosted server; set these repository variables to enable them in the app.
+      NEXT_PUBLIC_HIRING_API_URL: ${{ vars.HIRING_API_URL }}
+      NEXT_PUBLIC_WEB_URL: ${{ vars.WEB_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,11 +39,6 @@ jobs:
           pip install -r backend/requirements.txt pyinstaller pillow
       - name: Build the web app
         working-directory: frontend
-        env:
-          NEXT_PUBLIC_API_URL: "http://localhost:8000"
-          # Company interviews run on the hosted server; set these repository variables to enable them in the app.
-          NEXT_PUBLIC_HIRING_API_URL: ${{ vars.HIRING_API_URL }}
-          NEXT_PUBLIC_WEB_URL: ${{ vars.WEB_URL }}
         run: |
           npm ci
           npm run build
@@ -44,6 +46,12 @@ jobs:
         run: python desktop/package_web.py desktop/dist
       - name: Build the local server
         run: pyinstaller --noconfirm --distpath desktop/dist --workpath desktop/build desktop/mockview.spec
+      - name: Prepare the live update
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF_NAME#v}"
+          else VERSION="$(node -p "require('./electron/package.json').version")"; fi
+          python desktop/live_package.py --dist desktop/dist --out desktop/live --platform "${{ matrix.live }}" \
+            --version "$VERSION" --tag "v$VERSION" --shell-api "$(node -p "require('./electron/package.json').shellApi")"
       - name: Package the desktop app
         working-directory: electron
         env:
@@ -63,6 +71,7 @@ jobs:
             electron/dist/*.AppImage
             electron/dist/*.blockmap
             electron/dist/latest*.yml
+            desktop/live/*
       - name: Attach to the Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -73,3 +82,4 @@ jobs:
             electron/dist/*.AppImage
             electron/dist/*.blockmap
             electron/dist/latest*.yml
+            desktop/live/*

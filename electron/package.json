@@ -6,10 +6,11 @@
   "author": "MockView",
   "main": "main.js",
   "private": true,
+  "shellApi": 2,
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
-    "test": "node --test links.test.js windows.test.js"
+    "test": "node --test links.test.js windows.test.js services.test.js live.test.js"
   },
   "devDependencies": {
     "electron": "33.2.1",
@@ -29,6 +30,9 @@
       "updater.js",
       "links.js",
       "windows.js",
+      "proxy.js",
+      "services.js",
+      "live.js",
       "package.json",
       "build/icon.png"
     ],

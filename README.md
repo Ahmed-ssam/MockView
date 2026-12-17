@@ -107,7 +107,12 @@ Cheating suspicion is a signal for a human reviewer, not proof. MockView never r
 
 ## Automatic updates
 
-The desktop app updates itself in the background from this repository's GitHub Releases. It downloads a new version silently and installs it the next time the app closes, or after 30 minutes of inactivity when no interview is running, without any prompt or notification. Set `MOCKVIEW_DISABLE_UPDATES=1` to turn this off. Update activity is logged to `update.log` in the app's data folder.
+The desktop app updates itself from this repository's GitHub Releases, silently and **without restarting**:
+
+- **Live updates** (almost every release): new pages and a new local API. The app checks every hour, downloads only the parts that changed, checks them against the release's SHA-512 checksums, starts the new version next to the running one and switches over once it answers. Requests already running finish on the old version, so nothing is cut off. The page that is open keeps working; the next page you open comes from the new version. Nothing switches while an interview is open. If a new version doesn't start, the app keeps the current one, and it falls back to the installed version at the next start.
+- **Full updates** (only when the app shell itself changes, see `shellApi` in `electron/package.json`): the installer downloads in the background and installs the next time MockView is closed. The app never restarts on its own.
+
+No prompts or notifications. Set `MOCKVIEW_DISABLE_UPDATES=1` to turn both off. Update activity is logged to `update.log` in the app's data folder.
 
 ## Screenshots
 
@@ -244,7 +249,7 @@ docker compose up --build     # db + backend :8000 + frontend :3000
 cd backend && pytest -q                                   # SQLite
 TEST_DATABASE_URL=postgresql+psycopg://u:p@host/db pytest -q   # PostgreSQL
 cd frontend && npx tsc --noEmit && npm test && npm run build
-cd electron && npm test                                   # desktop invitation links
+cd electron && npm test                                   # desktop app: links, window watch, proxy, live updates
 ./e2e/run.sh                                              # needs Chromium: npx playwright install chromium
 ```
 

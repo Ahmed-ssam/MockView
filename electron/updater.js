@@ -1,17 +1,16 @@
-// Silent automatic updates from GitHub Releases.
+// Full updates of the desktop app from GitHub Releases (the installer).
 //
-// MockView checks for a new version in the background, downloads it, and installs it without asking:
-//   * when the person quits the app (silent installer, nothing to click), or
-//   * when the computer has been idle for a while and no interview is running (the app restarts itself).
-// No dialogs, no notifications. An interview in progress is never interrupted.
-// Turn it off with MOCKVIEW_DISABLE_UPDATES=1. Details are written to update.log in the app's data folder.
-const { app, powerMonitor } = require("electron");
+// Most updates don't need this: new pages and a new local API arrive as live updates while the app runs (live.js).
+// The installer is only needed for the app shell itself (Electron, main.js, preload.js). It downloads in the
+// background and installs silently the next time the person closes MockView. The app never restarts on its own.
+// No dialogs, no notifications. Turn both off with MOCKVIEW_DISABLE_UPDATES=1. Details go to update.log in the
+// app's data folder.
+const { app } = require("electron");
 const fs = require("fs");
 const path = require("path");
 
 const CHECK_EVERY_MS = 4 * 60 * 60 * 1000; // every 4 hours
 const FIRST_CHECK_MS = 30 * 1000; // shortly after start, once everything is up
-const IDLE_RESTART_S = 30 * 60; // apply a downloaded update after 30 minutes of inactivity
 
 function fileLogger() {
   const file = path.join(app.getPath("userData"), "update.log");
@@ -24,11 +23,8 @@ function fileLogger() {
   return { info: (...a) => write("INFO", a), warn: (...a) => write("WARN", a), error: (...a) => write("ERROR", a), debug: () => undefined };
 }
 
-/**
- * Start background updates. `isBusy()` tells whether an interview is running right now;
- * `beforeRestart()` stops the local servers so the installer can replace their files.
- */
-function startSilentUpdates({ isBusy, beforeRestart }) {
+/** Start background downloads of full updates; they install when the app is closed. */
+function startSilentUpdates() {
   if (!app.isPackaged || process.env.MOCKVIEW_DISABLE_UPDATES === "1") return;
   let autoUpdater;
   try {
@@ -46,7 +42,7 @@ function startSilentUpdates({ isBusy, beforeRestart }) {
   let ready = false;
   autoUpdater.on("update-downloaded", (info) => {
     ready = true;
-    log.info("downloaded", info && info.version, "- installs when idle or on quit");
+    log.info("downloaded", info && info.version, "- installs when MockView is closed");
   });
   autoUpdater.on("error", (e) => log.warn("update check failed:", e));
 
@@ -56,17 +52,6 @@ function startSilentUpdates({ isBusy, beforeRestart }) {
   };
   setTimeout(check, FIRST_CHECK_MS);
   setInterval(check, CHECK_EVERY_MS);
-
-  // Apply a downloaded update while nobody is using the app, so the next session is already up to date.
-  setInterval(() => {
-    if (!ready || isBusy()) return;
-    let idle = 0;
-    try { idle = powerMonitor.getSystemIdleTime(); } catch { return; }
-    if (idle < IDLE_RESTART_S) return;
-    log.info("idle for", idle, "s - installing and restarting");
-    try { beforeRestart(); } catch { /* continue */ }
-    autoUpdater.quitAndInstall(true, true); // silent installer, then start MockView again
-  }, 60 * 1000);
 }
 
-module.exports = { startSilentUpdates };
+module.exports = { startSilentUpdates, fileLogger };
