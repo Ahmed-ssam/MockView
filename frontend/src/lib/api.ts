@@ -144,7 +144,10 @@ export type IntegrityView = {
   detail: { warnings: number; max_warnings: number; critical_events: number; events_by_kind: Record<string, number>;
     terminated: boolean; note: string;
     /** Times the applicant left the interview: switched away, another window appeared, or a new tab was attempted. */
-    window_incidents?: number; windows?: { kind: string; at: string | null; title: string | null }[] } | null;
+    window_incidents?: number; windows?: { kind: string; at: string | null; title: string | null }[];
+    /** Answers that tried to give instructions to the AI grader. The grader never saw those passages. */
+    manipulation_attempts?: number; manipulation?: { where: string; signals: string[]; excerpts: string[] }[];
+    manipulation_risk?: number | null } | null;
 };
 export type Report = {
   id: string; specialization: string; level: string; difficulty: string; language: string; mode: string;

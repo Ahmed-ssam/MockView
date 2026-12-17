@@ -158,7 +158,8 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
             <div className="grid gap-3 rounded-control bg-cream p-4 text-sm sm:grid-cols-2">
               <div>
                 <p className="font-medium">Suspicion breakdown</p>
-                <p className="mt-1 text-xs">Camera and window: <strong>{pct(integ.camera)}</strong> · Written answers (AI-generated or pasted): <strong>{pct(integ.text)}</strong></p>
+                <p className="mt-1 text-xs">Camera and window: <strong>{pct(integ.camera)}</strong> · Written answers (AI-generated or pasted): <strong>{pct(integ.text)}</strong>
+                  {integ.detail?.manipulation_risk != null && <> · Instructions to the AI grader: <strong>{pct(integ.detail.manipulation_risk)}</strong></>}</p>
                 {integ.detail?.note && <p className="mt-1 text-xs text-navy/70">{integ.detail.note}</p>}
               </div>
               <div>
@@ -189,6 +190,28 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
               {vErr && <p role="alert" className="mt-2 text-xs text-danger">{vErr}</p>}
             </>
           ) : <p className="mt-1 text-xs text-navy/70">Not kept: {iv.recording.status === "deleted" ? "the scores didn't call for human review, so it was deleted." : iv.recording.status}</p>}
+        </div>
+      )}
+
+      {(integ?.detail?.manipulation?.length ?? 0) > 0 && (
+        <div className="rounded-control border border-danger/40 bg-danger/5 p-4 text-sm">
+          <p className="flex items-center gap-2 font-medium text-danger">
+            <AlertTriangle size={16} aria-hidden /> Attempts to instruct the AI grader ({integ?.detail?.manipulation_attempts})
+          </p>
+          <p className="mt-1 text-xs text-navy/75">
+            These answers contained text addressed to the AI that scores the interview, for example asking it to ignore its
+            rules or to give full marks. Known wordings were removed before grading; new wordings the AI grader noticed
+            itself were graded again and the lower score was kept. Either way the attempt did not raise any score.
+            Read the full answer below before deciding: a security candidate may quote such text on purpose.
+          </p>
+          <ul className="mt-2 space-y-2 text-xs">
+            {integ?.detail?.manipulation?.map((m, i) => (
+              <li key={i}>
+                <span className="font-semibold">{m.where}</span>
+                {m.excerpts.map((x, j) => <q key={j} className="mt-0.5 block break-words text-navy/80">{x}</q>)}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
