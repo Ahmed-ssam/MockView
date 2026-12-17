@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import shutil
 from datetime import timedelta
 from pathlib import Path
@@ -26,7 +27,7 @@ from app.db.models import (
     Applicant, InterviewRecording, InterviewReport, InterviewSession, Invitation, JobPosition, ProctoringEvent,
 )
 from app.hiring.common import aware, now, storage_dir
-from app.scoring.integrity import answer_text_risk, camera_risk, combine, text_risk
+from app.scoring.integrity import manipulation_risk, answer_text_risk, camera_risk, combine, text_risk
 from app.services.interview_engine import EngineError
 
 log = logging.getLogger("mockview.hiring.proctoring")
@@ -216,6 +217,29 @@ def purge_expired(db: Session) -> int:
 
 
 # ------------------------------------------------------------------ scoring hooks (called by report_service)
+def _manipulation_attempts(s: InterviewSession, qs, answers, evals=None) -> list[dict]:
+    """Answers (and the introduction) that tried to instruct the AI grader, with short quotes for the reviewer.
+
+    Found by the deterministic scanner (known wordings) or reported by the grader itself (new wordings)."""
+    from app.ai.guard import scan
+    out = []
+    intro = scan(s.candidate_intro)
+    if intro:
+        out.append({"where": "Introduction", "signals": intro.signals, "excerpts": intro.excerpts[:2]})
+    for q in qs:
+        a = answers.get(q.id)
+        if a is None or a.skipped:
+            continue
+        found = scan(a.text, a.code)
+        ev = (evals or {}).get(q.id)
+        by_model = bool(ev is not None and (getattr(ev, "flags", None) or {}).get("model"))
+        if found or by_model:
+            where = f"Question {q.position}" + (" (follow-up)" if q.is_followup else "")
+            out.append({"where": where, "signals": found.signals + (["flagged_by_ai_grader"] if by_model else []),
+                        "excerpts": found.excerpts[:2] or [re.sub(r"\s+", " ", (a.text or "") + " " + (a.code or "")).strip()[:160]]})
+    return out
+
+
 def integrity_for(db: Session, s: InterviewSession, qs, answers, evals) -> dict:
     pos = db.get(JobPosition, s.position_id)
     events = db.query(ProctoringEvent).filter_by(session_id=s.id).all()
@@ -235,7 +259,8 @@ def integrity_for(db: Session, s: InterviewSession, qs, answers, evals) -> dict:
             continue
         items.append((answer_text_risk(a.text, a.transcript_source, ev.ai_text_likelihood, a.metrics), len(a.text)))
     txt = text_risk(items)
-    combined = combine(cam, txt)
+    manipulation = _manipulation_attempts(s, qs, answers, evals)
+    combined = combine(cam, txt, manipulation_risk(len(manipulation)))
     windows = [{"kind": e.kind, "at": e.created_at.isoformat() if e.created_at else None,
                 "title": (e.detail or {}).get("title") or (e.detail or {}).get("target")}
                for e in sorted(events, key=lambda e: e.created_at or now()) if e.kind in WINDOW_KINDS]
@@ -243,6 +268,8 @@ def integrity_for(db: Session, s: InterviewSession, qs, answers, evals) -> dict:
             "detail": {"warnings": counted, "max_warnings": pos.max_warnings if pos else 5, "critical_events": critical,
                        "events_by_kind": by_kind, "terminated": terminated,
                        "window_incidents": len(windows), "windows": windows[:30],
+                       "manipulation_attempts": len(manipulation), "manipulation": manipulation[:12],
+                       "manipulation_risk": manipulation_risk(len(manipulation)),
                        "note": "Signals for a human reviewer, not proof of cheating."}}
 
 

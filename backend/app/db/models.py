@@ -221,6 +221,8 @@ class QuestionEvaluation(Base):
     style: Mapped[dict | None] = mapped_column(JSON)
     ai_text_likelihood: Mapped[float | None] = mapped_column(Float)  # 0-100, typed hiring answers only
     code_review: Mapped[dict | None] = mapped_column(JSON)
+    # Attempts to influence the AI grader: {"signals": [...scanner pattern names], "model": bool, "regraded": bool}
+    flags: Mapped[dict | None] = mapped_column(JSON)
     __table_args__ = (
         CheckConstraint("verdict IN ('correct','partial','incomplete','incorrect','unsupported','no_answer')", name="ck_eval_verdict"),
         CheckConstraint("score BETWEEN 0 AND 100", name="ck_eval_score"),

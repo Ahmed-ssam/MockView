@@ -5,7 +5,10 @@ Two independent signals are combined:
   text_ai_risk  whether typed answers look AI-generated or pasted: the model's judgement plus measured paste and
                 typing behaviour
 
-integrity = 1 - (1 - camera) * (1 - text): the chance that at least one of the two signals is real. These are
+A third signal, manipulation_risk, is set when an answer (typed, spoken or in code) tried to give instructions to
+the AI grader. The grader never saw those passages, but the attempt itself is something a reviewer must see.
+
+integrity = 1 - (1 - camera) * (1 - text) * (1 - manipulation): the chance that at least one signal is real. These are
 signals for a human reviewer, never a verdict on their own; the report says so.
 """
 from __future__ import annotations
@@ -54,6 +57,13 @@ def text_risk(items: list[tuple[float | None, int]]) -> float | None:
     return round(sum(r * n for r, n in scored) / sum(n for _, n in scored), 1)
 
 
+def manipulation_risk(attempts: int) -> float | None:
+    """One clear attempt to instruct the grader is already enough for a human to look: 85, then 95 for repeats."""
+    if attempts <= 0:
+        return None
+    return 85.0 if attempts == 1 else 95.0
+
+
 @dataclass
 class Integrity:
     camera: float | None
@@ -61,8 +71,8 @@ class Integrity:
     overall: float | None
 
 
-def combine(camera: float | None, text: float | None) -> Integrity:
-    if camera is None and text is None:
+def combine(camera: float | None, text: float | None, manipulation: float | None = None) -> Integrity:
+    if camera is None and text is None and manipulation is None:
         return Integrity(None, None, None)
-    c, t = (camera or 0.0) / 100, (text or 0.0) / 100
-    return Integrity(camera, text, round(100 * (1 - (1 - c) * (1 - t)), 1))
+    c, t, m = (camera or 0.0) / 100, (text or 0.0) / 100, (manipulation or 0.0) / 100
+    return Integrity(camera, text, round(100 * (1 - (1 - c) * (1 - t) * (1 - m)), 1))

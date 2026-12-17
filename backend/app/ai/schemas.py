@@ -83,6 +83,8 @@ class AnswerTurn(BaseModel):
     style: StyleBody = Field(default_factory=StyleBody)
     ai_likelihood: int | None = Field(None, ge=0, le=100)
     code_review: CodeReview | None = None
+    # The grader's own report that the candidate text tried to influence the grading instead of answering.
+    manipulation: bool = False
 
 
 # ----------------------------------------------------------------------------- hiring interviews
