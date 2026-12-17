@@ -1,0 +1,91 @@
+# MockView company workspace on one Amazon Lightsail server (see README.md in this folder).
+#   https://DOMAIN        the website (company workspace, sign-in, applicant join page)
+#   https://api.DOMAIN    the MockView server (also used by the desktop app for company interviews)
+# Only Caddy is reachable from the internet; it gets and renews the HTTPS certificates by itself.
+# Settings and secrets come from .env next to this file (made by setup.sh from env.example; never commit it).
+name: mockview
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mockview
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run setup.sh first}
+      POSTGRES_DB: mockview
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U mockview"], interval: 5s, retries: 20 }
+    logging: *logging
+
+  backend:
+    build: ../../backend
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      APP_ENV: production
+      LOG_LEVEL: INFO
+      DATABASE_URL: postgresql+psycopg://mockview:${POSTGRES_PASSWORD}@db:5432/mockview
+      # The website, and the desktop app (its pages always run on http://localhost:3000).
+      CORS_ORIGINS: https://${DOMAIN:?set DOMAIN in .env},http://localhost:3000
+      TRUST_PROXY: "1"
+      # Sign-in: SUPABASE_URL is enough for projects that use signing keys; the legacy secret is optional.
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL in .env}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      HIRING_TOKEN_SECRET: ${HIRING_TOKEN_SECRET:?run setup.sh first}
+      MOCKVIEW_DATA_DIR: /data
+      MOCKVIEW_STORAGE_DIR: /data/storage
+      RECORDING_RETENTION_DAYS: ${RECORDING_RETENTION_DAYS:-30}
+      PUBLIC_APP_URL: https://${DOMAIN}
+      # Amazon SES, through its SMTP interface.
+      SMTP_HOST: email-smtp.${AWS_REGION:-eu-central-1}.amazonaws.com
+      SMTP_PORT: "587"
+      SMTP_SECURITY: starttls
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-MockView Interviews}
+      HIRING_DEV_SHOW_OTP: "0"
+      DAILY_INTERVIEW_LIMIT: ${DAILY_INTERVIEW_LIMIT:-3}
+      GLOBAL_DAILY_INTERVIEW_LIMIT: ${GLOBAL_DAILY_INTERVIEW_LIMIT:-300}
+    volumes: [appdata:/data]
+    logging: *logging
+
+  frontend:
+    build:
+      context: ../../frontend
+      args:
+        NEXT_PUBLIC_API_URL: https://api.${DOMAIN}
+        NEXT_PUBLIC_SUPABASE_URL: ${SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY in .env}
+        NEXT_PUBLIC_SITE_URL: https://${DOMAIN}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+    restart: unless-stopped
+    depends_on: [backend]
+    logging: *logging
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [frontend, backend]
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+volumes:
+  pgdata: {}
+  appdata: {}
+  caddy_data: {}
+  caddy_config: {}

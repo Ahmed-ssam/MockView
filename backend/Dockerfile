@@ -4,7 +4,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
-RUN useradd -m app && chown -R app /app
+# /data holds CVs, identity photos and kept recordings (a volume in production); owned by the app user.
+RUN useradd -m app && mkdir -p /data/storage && chown -R app /app /data
 USER app
 EXPOSE 8000
 # Single worker on purpose: the write rate limiter is in-memory.

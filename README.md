@@ -255,7 +255,7 @@ cd electron && npm test                                   # desktop app: links, 
 
 
 ### Company hiring setup
-Company interviews run on the **hosted** server (they are switched off in local mode). In addition to the hosted-mode steps above, set in `backend/.env`: `SMTP_*` for invitation e-mails, `PUBLIC_APP_URL` (your web address), and optionally `HIRING_TOKEN_SECRET`, `MOCKVIEW_STORAGE_DIR` (a persistent volume for CVs and recordings) and `RECORDING_RETENTION_DAYS`. Add `http://localhost:3000` to `CORS_ORIGINS` so the desktop app can reach the server. Build the desktop app with `NEXT_PUBLIC_HIRING_API_URL` pointing at that server. See `backend/.env.example`, `frontend/.env.example` and `docs/DEPLOYMENT.md`.
+Company interviews run on the **hosted** server (they are switched off in local mode). In addition to the hosted-mode steps above, set in `backend/.env`: `SMTP_*` for invitation e-mails, `PUBLIC_APP_URL` (your web address), and optionally `HIRING_TOKEN_SECRET`, `MOCKVIEW_STORAGE_DIR` (a persistent volume for CVs and recordings) and `RECORDING_RETENTION_DAYS`. Add `http://localhost:3000` to `CORS_ORIGINS` so the desktop app can reach the server. Build the desktop app with `NEXT_PUBLIC_HIRING_API_URL` pointing at that server. See `backend/.env.example`, `frontend/.env.example` and `docs/DEPLOYMENT.md`. For AWS, `deploy/aws/README.md` walks through one Lightsail server with a Route 53 domain and Amazon SES.
 
 ### Operations notes
 - Run the backend with **one worker**: the write rate limiter is in-memory. Scale out only after moving it to Redis.

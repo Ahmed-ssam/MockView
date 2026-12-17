@@ -1,0 +1,2 @@
+*.sh text eol=lf
+deploy/aws/Caddyfile text eol=lf

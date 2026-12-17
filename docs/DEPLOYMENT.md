@@ -1,5 +1,7 @@
 # Deployment checklist
 
+**On AWS:** `deploy/aws/README.md` sets up the whole company workspace on one Lightsail server (Route 53 domain, SES e-mail, automatic HTTPS, backups). The checklist below is the general version.
+
 1. **Supabase**: create project → copy URL, anon key, JWT secret. Set Site URL and redirect URLs to your frontend origin.
 2. **Backend** (any container host: Render, Fly, Railway, Cloud Run): build `backend/Dockerfile`; set `DATABASE_URL` (Postgres), `CORS_ORIGINS` (exact frontend origin), `SUPABASE_JWT_SECRET`, `APP_ENV=production`, `TRUST_PROXY=1` if behind a proxy, LLM variables. **One instance/worker.** Health: `/health`, readiness: `/health/ready`.
 3. **Frontend** (Vercel or container): set `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CONTACT_EMAIL` **at build time**. The CSP in `next.config.mjs` only allows the API and Supabase origins — update if you add others.

@@ -1,0 +1,30 @@
+# HTTPS for the website and the MockView server. Caddy gets the certificates from Let's Encrypt and renews them.
+# DNS must already point DOMAIN, www.DOMAIN and api.DOMAIN at this server's static IP.
+
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	reverse_proxy frontend:3000
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+api.{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	# The largest upload is an 8 MB recording chunk; refuse anything far bigger before it reaches the server.
+	# No short timeouts: AI answers can take a while.
+	request_body {
+		max_size 16MB
+	}
+	reverse_proxy backend:8000
+}
