@@ -133,11 +133,11 @@ async function speakAnswer(p, text, { edit } = {}) {
   // ============ report ============
   await p.getByRole('button', { name: 'View my report' }).click();
   await p.waitForURL(/\/report$/); await p.waitForSelector('text=Interview report');
-  for (const n of ['Overall result','Skills radar','Skill evaluations','Strengths','Areas to improve','Coach summary','Recommendations','Learning roadmap','Question-by-question review'])
+  for (const n of ['Overall Performance','Skills Assessment','Skill evaluations','Question Analysis','Strengths','Areas to improve','Recommendations','Learning Plan'])
     ok('report section: ' + n, await p.locator('h2', { hasText: n }).count() === 1);
   ok('radar chart rendered', await p.locator('svg.recharts-surface').count() >= 1);
   ok('demo banner shown on demo report', await p.locator('text=Demo mode.').count() >= 1);
-  ok('10 question reviews', await p.locator('details summary').count() === 10);
+  ok('10 question reviews', await p.getByRole('list', { name: 'Questions' }).getByRole('button').count() === 10);
   await p.screenshot({ path: `${out}/report.png`, fullPage: true });
   ok('no page errors on report', p.errs.length === 0);
 

@@ -54,7 +54,8 @@ const draft = (step, extra = {}) => ({ step, specializationName: 'Web Developmen
   await audit('dashboard (with history)', async () => { await p.goto(BASE + '/dashboard'); await p.waitForSelector('text=Interview history'); });
   await audit('interview room (text mode, intro)', async () => { await p.goto(`${BASE}/interview/${live}`); await p.waitForSelector('text=Introduction'); });
   await audit('report', async () => { await p.goto(`${BASE}/interview/${a}/report`); await p.waitForSelector('text=Interview report'); });
-  await audit('report (all question reviews expanded)', async () => { await p.locator('details').evaluateAll(ds => ds.forEach(d => d.open = true)); });
+  await audit('report (question analysis tab)', async () => { await p.getByRole('tab', { name: 'Question Analysis' }).click(); });
+  await audit('report (learning plan tab)', async () => { await p.getByRole('tab', { name: 'Learning Plan' }).click(); });
   await audit('compare', async () => { await p.goto(`${BASE}/compare?base=${a}&other=${b}`); await p.waitForSelector('text=Compare interviews'); });
   await audit('admin', async () => { await p.goto(BASE + '/admin'); await p.waitForSelector('text=Catalog health'); });
 
