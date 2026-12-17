@@ -105,7 +105,7 @@ function Join() {
                 <input id="consent" type="checkbox" className="mt-1" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
                 <span>
                   I am the invited applicant. I agree that during the interview my camera, the interview window and my answers are monitored
-                  for cheating{info.record_video ? ", that the camera is recorded (kept only if the company needs to review it)" : ""}, and that
+                  for cheating, including other windows or tabs I open (their titles are recorded){info.record_video ? ", that the camera is recorded (kept only if the company needs to review it)" : ""}, and that
                   my answers and scores are shared with {info.company}. Warnings appear immediately; the interview ends after repeated warnings.
                 </span>
               </label>

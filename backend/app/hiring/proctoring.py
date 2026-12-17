@@ -1,10 +1,12 @@
 """Proctoring during hiring interviews: warnings, termination, camera recordings and the integrity score.
 
 The desktop app watches the camera (no face, several faces, looking away, camera covered) and the window (focus
-lost, full screen left, pasting, developer tools, extra screens, virtual cameras) and reports events here. The
-server decides what counts: a warning-level event counts at most once per DEBOUNCE_S per kind, so one long glance
-away is one warning, not twenty. When the count reaches the position's limit (5 by default) the interview ends at
-once and is scored with the unanswered questions as skipped.
+lost, another window or tab opened, full screen left, pasting, developer tools, extra screens, virtual cameras) and
+reports events here. The server decides what counts: a warning-level event counts at most once per DEBOUNCE_S per
+kind, so one long glance away is one warning, not twenty. Leaving the interview is one incident however it is
+detected (focus lost, page hidden, a new window or tab), so those kinds share one debounce: switching to a browser
+and opening a new window there is one warning, with both events kept for the report. When the count reaches the
+position's limit (5 by default) the interview ends at once and is scored with the unanswered questions as skipped.
 """
 from __future__ import annotations
 
@@ -40,7 +42,9 @@ POLICY: dict[str, tuple[str, bool, str]] = {
     "camera_blocked": ("critical", True, "Your camera looks covered or too dark. Keep it uncovered and well lit."),
     "camera_stopped": ("critical", True, "Your camera stopped. Turn it back on to continue."),
     "window_blur": ("warning", True, "You left the interview window. Stay in MockView until the interview ends."),
-    "tab_hidden": ("warning", True, "The interview was hidden. Stay in MockView until the interview ends."),
+    "tab_hidden": ("warning", True, "You switched to another tab or window. Stay in the interview until it ends."),
+    "window_opened": ("warning", True, "Another window opened on your screen. Close it and stay in the interview."),
+    "new_tab": ("warning", True, "Opening another tab or window isn't allowed during the interview."),
     "fullscreen_exit": ("warning", True, "Please stay in full screen during the interview."),
     "paste": ("warning", True, "Pasting text into your answers isn't allowed. Type or speak your answer."),
     "devtools": ("critical", True, "Developer tools were opened. Close them to continue."),
@@ -53,6 +57,18 @@ POLICY: dict[str, tuple[str, bool, str]] = {
     "camera_started": ("info", False, ""),
     "other": ("info", False, ""),
 }
+# Kinds that describe the same incident (leaving the interview) share one debounce.
+GROUPS: dict[str, tuple[str, ...]] = {k: ("window_blur", "tab_hidden", "window_opened", "new_tab")
+                                      for k in ("window_blur", "tab_hidden", "window_opened", "new_tab")}
+WINDOW_KINDS = GROUPS["window_blur"]
+
+
+def _message(kind: str, detail: dict) -> str:
+    msg = POLICY[kind][2]
+    title = detail.get("title")
+    if kind == "window_opened" and isinstance(title, str) and title.strip():
+        return f"Another window opened on your screen (\u201c{title.strip()[:60]}\u201d). Close it and stay in the interview."
+    return msg
 
 
 class EventIn(BaseModel):
@@ -86,20 +102,23 @@ def record_events(db: Session, user: CurrentUser, session_id: str, body: EventsI
     counted_now: set[str] = set()  # kinds already counted in this batch (pending rows aren't visible to queries)
     for ev in body.events:
         kind = ev.kind if ev.kind in POLICY else "other"
-        severity, warns, msg = POLICY[kind]
+        severity, warns, _ = POLICY[kind]
+        detail = {k: v for k, v in (ev.detail or {}).items() if isinstance(v, (int, float, str, bool))}
+        detail = {k: (v[:200] if isinstance(v, str) else v) for k, v in list(detail.items())[:10]}
+        group = GROUPS.get(kind, (kind,))
         counted = False
-        if warns and kind not in counted_now:
+        if warns and not counted_now.intersection(group):
             last = (db.query(ProctoringEvent.created_at)
-                    .filter_by(session_id=s.id, kind=kind, counted=True)
+                    .filter(ProctoringEvent.session_id == s.id, ProctoringEvent.kind.in_(group),
+                            ProctoringEvent.counted.is_(True))
                     .order_by(ProctoringEvent.created_at.desc()).first())
             if last is None or (t - aware(last[0])).total_seconds() >= DEBOUNCE_S:
                 counted = True
                 counted_now.add(kind)
                 s.warning_count += 1
-                messages.append({"kind": kind, "message": msg, "number": s.warning_count, "of": pos.max_warnings})
-        detail = {k: v for k, v in (ev.detail or {}).items() if isinstance(v, (int, float, str, bool))}
-        db.add(ProctoringEvent(session_id=s.id, kind=kind, severity=severity, counted=counted,
-                               detail={k: (v[:200] if isinstance(v, str) else v) for k, v in list(detail.items())[:10]},
+                messages.append({"kind": kind, "message": _message(kind, detail), "number": s.warning_count,
+                                 "of": pos.max_warnings})
+        db.add(ProctoringEvent(session_id=s.id, kind=kind, severity=severity, counted=counted, detail=detail,
                                client_ts=ev.ts))
         if s.warning_count >= pos.max_warnings:
             break
@@ -217,9 +236,13 @@ def integrity_for(db: Session, s: InterviewSession, qs, answers, evals) -> dict:
         items.append((answer_text_risk(a.text, a.transcript_source, ev.ai_text_likelihood, a.metrics), len(a.text)))
     txt = text_risk(items)
     combined = combine(cam, txt)
+    windows = [{"kind": e.kind, "at": e.created_at.isoformat() if e.created_at else None,
+                "title": (e.detail or {}).get("title") or (e.detail or {}).get("target")}
+               for e in sorted(events, key=lambda e: e.created_at or now()) if e.kind in WINDOW_KINDS]
     return {"camera": combined.camera, "text": combined.text, "overall": combined.overall,
             "detail": {"warnings": counted, "max_warnings": pos.max_warnings if pos else 5, "critical_events": critical,
                        "events_by_kind": by_kind, "terminated": terminated,
+                       "window_incidents": len(windows), "windows": windows[:30],
                        "note": "Signals for a human reviewer, not proof of cheating."}}
 
 

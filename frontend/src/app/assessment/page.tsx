@@ -139,6 +139,7 @@ export default function AssessmentPage() {
           <ul className="list-disc space-y-1 pl-5 text-navy/80">
             <li>{inv.require_camera ? "Stay alone, in front of the camera, with your face clearly visible." : "Take the interview alone and answer on your own."}</li>
             <li>Don&apos;t leave the interview window. It opens full screen and is hidden from screen sharing.</li>
+            <li>Don&apos;t open other windows or tabs. Windows that appear on your screen during the interview are detected, and their titles are shown to the company.</li>
             <li>Pasting is blocked; type or speak your own answers. Written answers are checked for AI-generated text.</li>
             <li>Each problem shows a warning right away. After {warn.max} warnings the interview ends immediately.</li>
             {inv.require_camera && inv.record_video && <li>Your camera is recorded. The company only keeps the recording if it needs a person to review your interview.</li>}

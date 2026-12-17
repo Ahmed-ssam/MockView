@@ -10,10 +10,18 @@ import { org, pct, STATUS_LABEL, when, type Applicant, type ApplicantDetail, typ
 
 const EVENT_LABEL: Record<string, string> = {
   no_face: "No face in view", multiple_faces: "Another person in view", looking_away: "Looking away", camera_blocked: "Camera covered or dark",
-  camera_stopped: "Camera turned off", window_blur: "Left the interview window", tab_hidden: "Interview hidden", fullscreen_exit: "Left full screen",
+  camera_stopped: "Camera turned off", window_blur: "Left the interview window", tab_hidden: "Switched to another tab or window",
+  window_opened: "Another window opened", new_tab: "Tried to open a new tab or window", fullscreen_exit: "Left full screen",
   paste: "Tried to paste", devtools: "Developer tools opened", virtual_camera: "Virtual camera", screen_share: "Screen sharing",
   multiple_displays: "More than one screen", copy: "Copied text", shortcut: "Blocked shortcut", face_ok: "Face back in view",
   camera_started: "Camera started", other: "Other",
+};
+const WINDOW_KINDS = new Set(["window_blur", "tab_hidden", "window_opened", "new_tab"]);
+/** What was opened, as the app recorded it: a window title, or where a blocked link led. */
+const opened = (d: Record<string, unknown> | undefined) => {
+  const title = typeof d?.title === "string" ? d.title : typeof d?.target === "string" ? d.target : "";
+  const others = typeof d?.others === "string" && d.others ? ` (also: ${d.others})` : "";
+  return title ? `\u201c${title}\u201d${others}` : "";
 };
 
 export default function ApplicantPage() {
@@ -128,6 +136,7 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
   const r = iv.report;
   const integ = r?.integrity;
   const counted = iv.events.filter((e) => e.counted);
+  const windows = iv.events.filter((e) => WINDOW_KINDS.has(e.kind));
 
   return (
     <section className="card space-y-5 p-5">
@@ -183,11 +192,35 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
         </div>
       )}
 
+      {windows.length > 0 && (
+        <div className="rounded-control border border-border p-4 text-sm">
+          <p className="flex items-center gap-2 font-medium"><AlertTriangle size={16} aria-hidden /> Other windows and tabs ({windows.length})</p>
+          <p className="mt-1 text-xs text-navy/70">
+            Each time the applicant left the interview, another window appeared on their screen, or a link tried to open a new tab.
+            Events seconds apart are usually one incident and count as one warning.
+          </p>
+          <ol className="mt-2 space-y-1 text-xs">
+            {windows.map((e, i) => (
+              <li key={i}>
+                <span className="tabular-nums text-navy/60">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}
+                {opened(e.detail) && <> · <span className="break-words">{opened(e.detail)}</span></>}
+                {e.counted && <span className="ml-1 text-danger">(warning)</span>}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       {counted.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer font-medium">Warnings timeline ({counted.length})</summary>
           <ol className="mt-2 space-y-1 text-xs">
-            {counted.map((e, i) => <li key={i}><span className="tabular-nums text-navy/60">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}</li>)}
+            {counted.map((e, i) => (
+              <li key={i}>
+                <span className="tabular-nums text-navy/60">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}
+                {opened(e.detail) && <> · {opened(e.detail)}</>}
+              </li>
+            ))}
           </ol>
         </details>
       )}

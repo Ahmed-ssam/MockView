@@ -314,6 +314,46 @@ def test_five_warnings_terminate_the_interview(hz):
         assert db.query(ProctoringEvent).filter_by(session_id=s.id, counted=True).count() == 5
 
 
+def test_other_windows_and_tabs_are_warned_and_reported(hz):
+    c = hz.client
+    pid = setup_position(hz, interview_types="technical", coding_count=0, scenario_count=0)["id"]
+    codes, _ = import_and_invite(hz, pid)
+    h = app_headers(verify(hz, codes["cara@example.com"], DEV_C, name="Cara Diaz").json()["token"], DEV_C)
+    view = c.post("/api/v1/hiring/session/start", json={}, headers=h).json()
+    url = f"/api/v1/hiring/session/{view['id']}/events"
+
+    # A window that appears without the interview losing focus (an overlay) is a warning that names it.
+    r = c.post(url, headers=h, json={"events": [{"kind": "window_opened", "detail": {"title": "Notes - helper", "count": 1}}]}).json()
+    assert r["warning_count"] == 1 and "Notes - helper" in r["messages"][0]["message"]
+    # Leaving for a browser and opening a window there is one incident: one warning, both events kept.
+    with hz.Session() as db:
+        db.query(ProctoringEvent).filter_by(session_id=view["id"]).update(
+            {ProctoringEvent.created_at: datetime.now(timezone.utc) - timedelta(minutes=1)})
+        db.commit()
+    r = c.post(url, headers=h, json={"events": [{"kind": "window_blur"},
+                                               {"kind": "window_opened", "detail": {"title": "ChatGPT - Browser"}}]}).json()
+    assert r["warning_count"] == 2 and len(r["messages"]) == 1 and r["messages"][0]["kind"] == "window_blur"
+    r = c.post(url, headers=h, json={"events": [{"kind": "new_tab", "detail": {"target": "example.com"}}]}).json()
+    assert r["warning_count"] == 2  # still within the same incident's debounce
+    with hz.Session() as db:
+        kinds = [(e.kind, e.counted) for e in db.query(ProctoringEvent).filter_by(session_id=view["id"])
+                 .order_by(ProctoringEvent.created_at)]
+    assert ("window_opened", False) in kinds and ("new_tab", False) in kinds
+
+    # The report lists every window and tab incident with what was opened.
+    run_interview(hz, h, view)
+    assert c.post(f"/api/v1/interviews/{view['id']}/finish", headers=h).status_code == 200
+    dash = c.get(f"/api/v1/org/positions/{pid}/dashboard", headers=hz.co).json()
+    row = next(a for a in dash["applicants"] if a["full_name"] == "Cara Diaz")
+    iv = c.get(f"/api/v1/org/applicants/{row['id']}", headers=hz.co).json()["interviews"][0]
+    detail = iv["report"]["integrity"]["detail"]
+    assert detail["window_incidents"] == 4 and detail["events_by_kind"]["window_opened"] == 2
+    titles = [w["title"] for w in detail["windows"]]
+    assert titles == ["Notes - helper", None, "ChatGPT - Browser", "example.com"]
+    # the timeline on the applicant page keeps each event's details too
+    assert any(e["kind"] == "window_opened" and e["detail"].get("title") == "ChatGPT - Browser" for e in iv["events"])
+
+
 def test_recording_kept_only_for_high_score_and_high_suspicion(hz):
     c = hz.client
     # thresholds of 0 => every finished interview qualifies for human review

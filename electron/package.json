@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder",
-    "test": "node --test links.test.js"
+    "test": "node --test links.test.js windows.test.js"
   },
   "devDependencies": {
     "electron": "33.2.1",
@@ -28,6 +28,7 @@
       "preload.js",
       "updater.js",
       "links.js",
+      "windows.js",
       "package.json",
       "build/icon.png"
     ],

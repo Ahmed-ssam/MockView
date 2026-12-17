@@ -15,4 +15,10 @@ contextBridge.exposeInMainWorld("mockview", {
     ipcRenderer.on("mv:devtools", handler);
     return () => ipcRenderer.removeListener("mv:devtools", handler);
   },
+  // During an interview: another window appeared on screen, or the page tried to open a tab or window.
+  onWindowEvent: (cb) => {
+    const handler = (_e, event) => cb({ kind: String(event && event.kind), detail: (event && event.detail) || {} });
+    ipcRenderer.on("mv:window-event", handler);
+    return () => ipcRenderer.removeListener("mv:window-event", handler);
+  },
 });

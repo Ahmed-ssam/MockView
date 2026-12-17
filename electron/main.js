@@ -8,6 +8,7 @@ const net = require("net");
 const path = require("path");
 const { PROTOCOL, pathFromLink } = require("./links");
 const { startSilentUpdates } = require("./updater");
+const windowWatch = require("./windows");
 
 const API_PORT = 8000, WEB_PORT = 3000;
 const ORIGIN = `http://localhost:${WEB_PORT}`;
@@ -18,7 +19,7 @@ const SERVER_ARGS = !app.isPackaged && process.env.MOCKVIEW_SERVER_ARGS ? JSON.p
 const WEB = process.env.MOCKVIEW_WEB || path.join(RES, "web");
 const ICON = path.join(__dirname, "build", "icon.png");
 
-let win = null, splash = null, quitting = false, busy = false, locked = false, pendingPath = null;
+let win = null, splash = null, quitting = false, busy = false, locked = false, pendingPath = null, watch = null;
 const children = [];
 
 function openPath(p) {
@@ -42,6 +43,18 @@ function deviceId() {
   fs.writeFileSync(file, JSON.stringify({ id, created: new Date().toISOString() }));
   return id;
 }
+/** Tell the interview page about another window or tab (it reports it, the server decides on the warning). */
+function windowIncident(event) {
+  if (locked && win && !win.isDestroyed()) win.webContents.send("mv:window-event", event);
+}
+function startWindowWatch() {
+  if (!windowWatch.supported()) return;
+  watch = watch || windowWatch.createWindowWatch({
+    ownIds: () => BrowserWindow.getAllWindows().map((w) => { try { return w.getMediaSourceId(); } catch { return ""; } }),
+    onEvent: windowIncident,
+  });
+  void watch.start();
+}
 function registerBridge() {
   ipcMain.on("mv:version", (e) => { e.returnValue = fromApp(e) ? app.getVersion() : ""; });
   ipcMain.handle("mv:device-id", (e) => (fromApp(e) ? deviceId() : null));
@@ -52,10 +65,12 @@ function registerBridge() {
     win.setContentProtection(true); // hidden from screen capture and screen sharing apps
     win.setFullScreen(true);
     win.setAlwaysOnTop(true, "screen-saver");
+    startWindowWatch();
   });
   ipcMain.handle("mv:unlock", (e) => {
     if (!fromApp(e) || !win) return;
     locked = false;
+    if (watch) watch.stop();
     win.setAlwaysOnTop(false);
     win.setFullScreen(false);
     win.setContentProtection(false);
@@ -141,9 +156,18 @@ function createWindow() {
   win.once("ready-to-show", () => { if (splash) { splash.destroy(); splash = null; } win.show(); });
   win.webContents.on("page-title-updated", (e) => e.preventDefault());   // keep the title simply "MockView"
   // Links to other sites (for example Google AI Studio) open in the person's normal browser, never inside this window.
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  // During an interview nothing opens elsewhere: the attempt is blocked and reported instead.
+  const target = (url) => { try { const u = new URL(url); return u.host || u.protocol; } catch { return "unknown"; } };
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (locked) windowIncident({ kind: "new_tab", detail: { target: target(url) } });
+    else if (/^https:\/\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
   win.webContents.on("will-navigate", (e, url) => {
-    if (!url.startsWith(ORIGIN)) { e.preventDefault(); if (/^https:\/\//.test(url)) shell.openExternal(url); }
+    if (url.startsWith(ORIGIN)) return;
+    e.preventDefault();
+    if (locked) windowIncident({ kind: "new_tab", detail: { target: target(url) } });
+    else if (/^https:\/\//.test(url)) shell.openExternal(url);
   });
   win.webContents.on("devtools-opened", () => win && win.webContents.send("mv:devtools"));
   // A page asked to confirm before leaving (for example during an interview): ask here, Electron shows nothing itself.
@@ -155,7 +179,7 @@ function createWindow() {
     if (choice === 1) e.preventDefault();
   });
   win.on("leave-full-screen", () => { if (locked && win) win.setFullScreen(true); }); // stays full screen during an interview
-  win.on("closed", () => { win = null; busy = false; locked = false; });
+  win.on("closed", () => { win = null; busy = false; locked = false; if (watch) watch.stop(); });
   // Start where the person chooses: practice interviews or a company interview.
   win.loadURL(ORIGIN + (pendingPath || "/login"));
   pendingPath = null;

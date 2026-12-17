@@ -77,3 +77,20 @@ describe("within", () => {
     await expect(within(Promise.resolve(3), 1000, -1)).resolves.toBe(3);
   });
 });
+
+describe("new tab detection", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const click = (link: { href: string; target?: string } | null, keys: Partial<{ button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }> = {}) => ({
+    button: 0, ctrlKey: false, metaKey: false, shiftKey: false, ...keys,
+    target: { closest: () => (link ? { target: "", ...link } : null) } as unknown as EventTarget,
+  });
+  it("catches links that would open another tab or window, and names where they lead", async () => {
+    vi.stubGlobal("window", { location: { href: "http://localhost:3000/assessment", host: "localhost:3000" } });
+    const { newTabTarget } = await import("../proctor");
+    expect(newTabTarget(click({ href: "https://chat.example.com/x", target: "_blank" }))).toBe("chat.example.com");
+    expect(newTabTarget(click({ href: "/dashboard" }, { ctrlKey: true }))).toBe("/dashboard");
+    expect(newTabTarget(click({ href: "https://docs.example.org" }, { button: 1 }))).toBe("docs.example.org");
+    expect(newTabTarget(click({ href: "/assessment" }))).toBeNull();          // an ordinary click stays in the page
+    expect(newTabTarget(click(null, { ctrlKey: true }))).toBeNull();          // not a link
+  });
+});

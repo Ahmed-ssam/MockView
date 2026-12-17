@@ -15,6 +15,11 @@ export type DesktopBridge = {
   setBusy(busy: boolean): void;
   /** Called when developer tools are opened in the window. Returns an unsubscribe function. */
   onDevtools(cb: () => void): () => void;
+  /**
+   * During an interview: another window appeared on screen (`window_opened`, with its title) or the page tried to
+   * open a tab or window (`new_tab`). Missing in app versions before 1.1. Returns an unsubscribe function.
+   */
+  onWindowEvent?(cb: (e: { kind: string; detail: Record<string, unknown> }) => void): () => void;
 };
 
 export function desktop(): DesktopBridge | null {

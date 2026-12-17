@@ -7,7 +7,9 @@
  *  - Camera: no face, more than one face, looking away, camera covered or dark, camera stopped, virtual camera.
  *    Faces are found with the built-in FaceDetector (enabled in the desktop app). Where it isn't available only the
  *    covered/dark-camera check runs, and the server is told so once.
- *  - Window: leaving the interview window, hiding it, leaving full screen, pasting, developer tools, extra screens.
+ *  - Window: leaving the interview window, switching tabs or hiding it, another window appearing on screen (desktop
+ *    app, with its title), links that would open a new tab or window (blocked), leaving full screen, pasting,
+ *    developer tools, extra screens.
  * Recording: the camera and microphone are recorded in short parts and uploaded as they are made. The server keeps
  * the recording only when an applicant scores high but also looks suspicious, for a person to review; otherwise it
  * is deleted when the report is ready.
@@ -34,6 +36,20 @@ export type CameraStatus = "off" | "starting" | "on" | "error";
 
 const TICK_MS = 1000;
 const VIRTUAL_CAM = /virtual|obs|manycam|snap camera|xsplit|droidcam|epoccam|ndi|camtwist|vcam|mmhmm/i;
+
+/**
+ * Where a click would open a new tab or window (target=_blank, Ctrl/Cmd/Shift-click, middle click), or null.
+ * Exported for tests.
+ */
+export function newTabTarget(e: { button: number; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; target: EventTarget | null }): string | null {
+  const el = e.target as Element | null;
+  const a = el && typeof el.closest === "function" ? (el.closest("a[href]") as HTMLAnchorElement | null) : null;
+  if (!a) return null;
+  const elsewhere = (a.target && a.target !== "_self") || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1;
+  if (!elsewhere) return null;
+  try { const u = new URL(a.href, window.location.href); return u.host === window.location.host ? u.pathname : u.host; }
+  catch { return "link"; }
+}
 
 /** Brightness statistics of a frame, for spotting a covered or dark camera. Exported for tests. */
 export function frameStats(data: Uint8ClampedArray): { mean: number; std: number } {
@@ -95,11 +111,14 @@ export function useProctoring(opts: Options) {
   const uploaded = useRef(0);
   const uploading = useRef<Promise<void> | null>(null);
 
-  /** Queue an event; repeats of the same kind within 10 s are dropped here (the server also debounces). */
-  const report = useCallback((kind: string, detail?: Record<string, unknown>) => {
+  /**
+   * Queue an event; repeats of the same kind within 10 s are dropped here (the server also debounces), unless
+   * `always` is set: each other window or tab is kept so the report can name it.
+   */
+  const report = useCallback((kind: string, detail?: Record<string, unknown>, always = false) => {
     if (!running.current) return;
     const now = Date.now();
-    if (now - (lastSent.current[kind] ?? 0) < 10_000) return;
+    if (!always && now - (lastSent.current[kind] ?? 0) < 10_000) return;
     lastSent.current[kind] = now;
     queue.current.push({ kind, detail, ts: now / 1000 });
   }, []);
@@ -229,6 +248,14 @@ export function useProctoring(opts: Options) {
     const onVis = () => { if (document.hidden) report("tab_hidden"); };
     const onFs = () => { if (!bridge && !document.fullscreenElement) report("fullscreen_exit"); };
     const onCopy = () => report("copy");
+    // A link that would open another tab or window is blocked and reported.
+    const onClick = (e: MouseEvent) => {
+      const where = newTabTarget(e);
+      if (where === null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      report("new_tab", { target: where }, true);
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "PrintScreen" || ((e.ctrlKey || e.metaKey) && e.shiftKey && ["i", "j", "c", "s"].includes(e.key.toLowerCase()))) {
         report("shortcut", { key: e.key });
@@ -239,14 +266,20 @@ export function useProctoring(opts: Options) {
     document.addEventListener("fullscreenchange", onFs);
     document.addEventListener("copy", onCopy);
     window.addEventListener("keydown", onKey, true);
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("auxclick", onClick, true);
     cleanups.current.push(() => {
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("fullscreenchange", onFs);
       document.removeEventListener("copy", onCopy);
       window.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("auxclick", onClick, true);
     });
     if (bridge) cleanups.current.push(bridge.onDevtools(() => report("devtools")));
+    // Desktop app: other windows that appear on screen, and tabs or windows the page tried to open.
+    if (bridge?.onWindowEvent) cleanups.current.push(bridge.onWindowEvent((e) => report(e.kind, e.detail, true)));
 
     // ---- lock the window: full screen, hidden from screen capture (desktop app)
     // Never let this hold up the interview: some shells leave the request pending forever.
