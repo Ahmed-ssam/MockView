@@ -7,6 +7,7 @@ the optional coach summary, which falls back to a template if unavailable.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
@@ -39,6 +40,53 @@ def _short(text: str, n: int = 110) -> str:
 def _eval_of(ev: QuestionEvaluation) -> dict[str, float]:
     return {"correctness": ev.correctness, "completeness": ev.completeness, "depth": ev.depth,
             "relevance": ev.relevance, "clarity": ev.clarity}
+
+
+# Praise the scores must support. Checked after the coach writes, because a model can still flatter a weak interview
+# ("you demonstrated a strong grasp" at 3/100). A summary that fails twice is replaced by the plain template.
+_PRAISE = re.compile(
+    r"\b(strong|solid|excellent|impressive|outstanding|exceptional|remarkable|great|deep|thorough|firm|good|"
+    r"confident|proficient|expert)\b(?:\s+\w+){0,2}?\s+(grasp|understanding|command|knowledge|foundation|skills?|"
+    r"performance|job|work|answers?|mastery|expertise|competence|abilit(y|ies)|sense|instincts?)\b"
+    r"|\b(well done|great job|good job|you did (very |really )?well|you excelled|you mastered|you nailed)\b", re.I)
+_SUPERLATIVE = re.compile(r"\b(excellent|outstanding|exceptional|impressive|remarkable|superb|brilliant)\b", re.I)
+_AR_END = "[\u064B-\u0652\u0627\u0629\u0647]*"  # case endings (tanween, alif, ta marbuta) on either word
+_PRAISE_AR = re.compile(f"(فهم|معرف|أداء|اداء|إلمام|المام|أساس|اساس|مهار){_AR_END}\\s+"
+                        f"(قوي|عميق|ممتاز|متين|جيد|رائع|واضح){_AR_END}(\\s|$|[.,،])"
+                        "|أحسنت|أداء ممتاز|عمل رائع|أبدعت|أتقنت")
+# A praise word right after one of these is not praise: a negation ("not yet a strong grasp") or advice about the
+# future ("build strong foundations", "to reach a solid understanding").
+_NOT_PRAISE = re.compile(
+    r"\b(not|no|never|without|lack\w*|yet to|beyond|isn't|wasn't|aren't|didn't|don't|doesn't|build|building|develop|"
+    r"gain|strengthen|reach|achieve|need|needs|aim|toward|towards|form|forming|get)\b|n't\b"
+    r"|\b[وف]?(ليس|ليست|لست|لم|لا|غير|دون|بدون|لبناء|لتطوير|لاكتساب|اكتساب|بناء|تطوير|تحتاج)\b", re.I)
+
+
+def _praises(rx: re.Pattern, sentence: str) -> bool:
+    return any(not _NOT_PRAISE.search(sentence[max(0, m.start() - 40):m.start()]) for m in rx.finditer(sentence))
+
+
+def overpraises(summary: str, strong_skills: list[str], overall: float) -> bool:
+    """True when the narrative praises more than the scores show.
+    No strong skill: any praise is too much. Below 'Very Good': each praising sentence must name a skill that scored
+    strong ("a strong grasp of model evaluation" when only Communication was strong is flattery). Arabic summaries
+    translate skill names, so there only the no-strong-skill rule applies."""
+    names = [n.lower().replace("_", " ") for n in strong_skills]
+    for sentence in re.split(r"(?<=[.!?؟])\s+", summary):
+        english = _praises(_PRAISE, sentence) or _praises(_SUPERLATIVE, sentence)
+        arabic = _praises(_PRAISE_AR, sentence)
+        if not (english or arabic):
+            continue
+        if not names:
+            return True
+        if english and overall < STRONG and not any(n in sentence.lower() for n in names):
+            return True
+    return False
+
+
+_COACH_RETRY = ("\nYour previous summary praised more than the scores show. Rewrite it: stay kind but honest, praise only "
+                "the skills listed as strong (none, if the list says none), and do not call anything strong, solid, good, "
+                "excellent or impressive that the scores do not support.")
 
 
 def _template_summary(overall: float, level_name: str, strengths: list[str], weaknesses: list[str], lang: str) -> str:
@@ -135,7 +183,14 @@ def build_report(db: Session, s: InterviewSession, provider: LLMProvider) -> Int
         try:
             system, user = coach_prompt(spec, s.level, s.language, rep.overall, rep.level, rep.dimensions,
                                         st_names, wk_names)
-            summary = provider.complete_json(system, user, CoachSummary).summary.strip()
+            text = provider.complete_json(system, user, CoachSummary).summary.strip()
+            if overpraises(text, st_names, rep.overall):
+                log.info("coach summary praised more than the scores show; asking once more")
+                text = provider.complete_json(system, user + _COACH_RETRY, CoachSummary).summary.strip()
+            if overpraises(text, st_names, rep.overall):
+                log.warning("coach summary still praised more than the scores show; using the template")
+            else:
+                summary = text
         except LLMError:
             log.warning("coach summary failed; using template", exc_info=True)
 

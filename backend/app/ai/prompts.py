@@ -8,6 +8,7 @@ from __future__ import annotations
 import secrets
 
 from app.ai import guard
+from app.scoring.engine import level_for
 from app.specializations.catalog import SpecializationConfig
 
 TYPE_DESCRIPTIONS = {
@@ -146,17 +147,25 @@ def turn_prompt(spec: SpecializationConfig, level: str, difficulty: str, languag
 
 def coach_prompt(spec: SpecializationConfig, level: str, language: str, overall: float, level_name: str,
                  dims: dict[str, float | None], strengths: list[str], weaknesses: list[str]) -> tuple[str, str]:
-    system = ("You are a supportive interview coach. " + SAFETY +
+    system = ("You are a supportive but honest interview coach. " + SAFETY +
               " The scores below are final and computed by fixed rules; never restate different numbers or "
-              "invent results that are not listed.")
-    scored = "\n".join(f"- {k}: {v if v is not None else 'not assessed'}" for k, v in dims.items())
+              "invent results that are not listed. Kindness never means praising what the scores do not show.")
+    scored = "\n".join(f"- {k}: {v:.0f}/100 ({level_for(v)})" if v is not None else f"- {k}: not assessed"
+                       for k, v in dims.items())
     user = (f"Specialization: {spec.name}. Candidate level: {level}. {lang_rule(language)}\n"
-            f"Overall score: {overall} ({level_name}).\nSkill scores:\n{scored}\n"
-            # Strengths and gaps were written while grading the candidate's own words, so they are data too.
-            "Strengths:\n" + fence("STRENGTHS", "; ".join(strengths) or "none identified") + "\n"
-            "Gaps:\n" + fence("GAPS", "; ".join(weaknesses) or "none identified") + "\n\n"
-            "Write a 3-5 sentence summary: what went well, the most important gap, and one encouraging, "
-            "concrete next step. Plain prose, no lists or markdown. Do not predict hiring outcomes.")
+            f"Overall score: {overall:.0f}/100 ({level_name}).\nSkill scores:\n{scored}\n"
+            # Skill names come from the catalog today; they are fenced anyway, so a future change can't open a hole.
+            "Skills at a strong level (70 or more):\n" + fence("STRENGTHS", ", ".join(strengths) or "none") + "\n"
+            "Skills to improve first:\n" + fence("GAPS", ", ".join(weaknesses) or "none") + "\n\n"
+            "Write a 3-5 sentence summary in plain prose (no lists or markdown):\n"
+            "1. What went well: ONLY the skills listed as strong. If that list is 'none', say plainly that no area "
+            "reached a strong level yet; you may name the highest-scoring skill only as the best starting point, "
+            "without calling it strong, solid, good or impressive.\n"
+            "2. The most important gap.\n"
+            "3. One concrete, encouraging next step.\n"
+            f"The tone must match the overall level ({level_name}): at Needs Improvement, say kindly but clearly that "
+            "more preparation is needed before a real interview. Never invent skills, achievements or details that are "
+            "not in the data above, and do not predict hiring outcomes.")
     return system, user
 
 

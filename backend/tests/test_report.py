@@ -1,3 +1,5 @@
+import pytest
+
 from tests.test_interview_engine import env, start, answer, make_turn  # noqa: F401  (fixtures)
 from app.ai.schemas import CoachSummary
 from app.db.models import InterviewReport, InterviewSession, Recommendation
@@ -103,3 +105,73 @@ def test_pdf_is_owner_only_needs_report_and_survives_odd_text(env):
     env.state["user"] = CurrentUser("u1", "a@b.c", "user")
     from tests.test_interview_engine import start
     assert env.client.get(f"/api/v1/interviews/{start(env)['id']}/report.pdf").status_code == 404
+
+
+# ------------------------------------------------------------------ coach summary must not praise what scores don't show
+FLATTERY = "You demonstrated a strong grasp of model evaluation techniques. Keep practising."
+HONEST = "No area reached a strong level yet. Start with the basics of model evaluation, then try again."
+
+
+def _coach_replies(env, replies):
+    """Make the coach return the given summaries in order; returns the list of coach prompts it saw."""
+    orig, seen = env.provider.complete_json, []
+
+    def fake(system, user, schema, retries=2):
+        if schema is CoachSummary:
+            seen.append(user)
+            return CoachSummary(summary=replies[min(len(seen), len(replies)) - 1])
+        return orig(system, user, schema, retries)
+    env.provider.complete_json = fake
+    return seen
+
+
+def test_coach_flattery_on_a_weak_interview_is_rewritten(env):
+    iid = finish_all(env, [10] * 10)
+    seen = _coach_replies(env, [FLATTERY, HONEST])
+    r = env.client.post(f"/api/v1/interviews/{iid}/finish").json()
+    assert r["coach_summary"] == HONEST
+    assert len(seen) == 2 and "praised more than the scores show" in seen[1]
+
+
+def test_coach_flattery_twice_falls_back_to_the_plain_template(env):
+    iid = finish_all(env, [10] * 10)
+    _coach_replies(env, [FLATTERY, FLATTERY])
+    r = env.client.post(f"/api/v1/interviews/{iid}/finish").json()
+    assert "strong grasp" not in r["coach_summary"] and f"{r['overall_score']:.0f}/100" in r["coach_summary"]
+
+
+def test_coach_praise_backed_by_a_strong_skill_is_kept(env):
+    iid = finish_all(env, [85] * 10)
+    good = "You showed a strong grasp of model evaluation. The next gap to close is deployment."
+    seen = _coach_replies(env, [good])
+    assert env.client.post(f"/api/v1/interviews/{iid}/finish").json()["coach_summary"] == good
+    assert len(seen) == 1
+
+
+def test_coach_prompt_states_each_skill_level_and_forbids_unbacked_praise(env):
+    from app.ai.prompts import coach_prompt
+    from app.specializations.catalog import get_specialization
+    system, user = coach_prompt(get_specialization("machine-learning"), "junior", "en", 3.4, "Needs Improvement",
+                                {"Model Evaluation": 12.0, "Deployment": None}, [], ["Model Evaluation"])
+    assert "Model Evaluation: 12/100 (Needs Improvement)" in user and "Deployment: not assessed" in user
+    assert "Overall score: 3/100" in user and "ONLY the skills listed as strong" in user
+    assert "never means praising what the scores do not show" in system
+
+
+@pytest.mark.parametrize("text, strong, overall, expected", [
+    ("You demonstrated a strong grasp of model evaluation.", [], 3.4, True),
+    ("You did well overall and have a clear next step.", [], 20, True),
+    ("أظهرت فهماً قوياً لتقييم النماذج.", [], 10, True),
+    ("Excellent work on Data Preparation!", ["Data Preparation"], 40, False),
+    ("You showed a strong grasp of model evaluation.", ["Communication"], 45, True),
+    ("Your communication skills were clear. You have a solid understanding of SQL.", ["Communication"], 45, True),
+    ("You showed strong communication skills; the gap is model evaluation.", ["Communication"], 45, False),
+    ("Great job overall, with a strong grasp of most topics.", ["Communication"], 82, False),
+    ("You don't yet have a strong grasp of regularisation.", [], 12, False),
+    ("To build strong skills in SQL, practise joins daily.", [], 30, False),
+    ("لم تصل أي مهارة إلى مستوى قوي بعد.", [], 10, False),
+    ("You showed a strong grasp of Data Preparation.", ["Data Preparation"], 62, False),
+])
+def test_overpraise_check(text, strong, overall, expected):
+    from app.services.report_service import overpraises
+    assert overpraises(text, strong, overall) is expected
