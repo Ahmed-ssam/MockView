@@ -6,7 +6,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, ApiError, type AdminInterview, type AdminStats, type AuditEntry, type AdminUser, type CatalogHealth } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
-import { SiteNav } from "@/components/SiteNav";
 
 const pct = (n: number | null) => (n === null ? "—" : `${Math.round(n * 100)}%`);
 
@@ -45,7 +44,7 @@ export default function AdminPage() {
     } catch (e) { setError(e instanceof ApiError ? e.message : "Could not erase that user."); }
   }
 
-  const shell = (children: React.ReactNode) => (<><SiteNav /><main className="mx-auto max-w-6xl px-5 py-8">{children}</main></>);
+  const shell = (children: React.ReactNode) => (<><main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">{children}</main></>);
   if (denied) return shell(<div role="alert" className="card p-6"><h1 className="font-serif text-2xl">Admin access required</h1><p className="mt-2 text-sm text-navy/75">Your account doesn&apos;t have the admin role.</p><Link href="/dashboard" className="btn-outline mt-4">Back to dashboard</Link></div>);
   if (error && !stats) return shell(<p role="alert" className="card p-5 text-danger">{error}</p>);
   if (!stats || !catalog) return shell(<p className="text-sm text-navy/70">Loading…</p>);
@@ -55,7 +54,7 @@ export default function AdminPage() {
     ["Completion rate", pct(i.completion_rate)], ["Avg real score", stats.real_reports.average_score?.toFixed(0) ?? "—"], ["Demo interviews", String(i.demo)], ["Resumes stored", String(stats.resumes_stored)]];
 
   return shell(<>
-    <h1 className="font-serif text-3xl">Admin</h1>
+    <h1 className="page-title">Admin</h1>
     <p className="mt-1 text-sm text-navy/70">Usage and health. Candidates&apos; answers, resumes and job descriptions are never shown here.</p>
     <p role="note" className={`mt-3 rounded-control px-3 py-2 text-sm ${stats.ai.demo_mode ? "bg-sand/60" : "bg-soft-blue/30"}`}>
       AI provider: <strong>{stats.ai.provider}</strong>{stats.ai.demo_mode ? " — demo mode is ON; users see simulated feedback." : " — live."} {stats.note}

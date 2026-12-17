@@ -98,8 +98,8 @@ export function QuestionsTab({ position, options, getToken }: { position: Positi
           return (
             <div key={k}>
               <h3 className="font-serif text-lg">{k === "technical" ? "Technical interview" : "HR interview"}
-                <span className="ml-2 text-sm font-normal text-navy/60">{qs.filter((q) => q.usable).length} usable · {need} asked</span></h3>
-              {qs.length === 0 && <p className="mt-2 text-sm text-navy/60">No questions of your own yet.</p>}
+                <span className="ml-2 text-sm font-normal text-navy/70">{qs.filter((q) => q.usable).length} usable · {need} asked</span></h3>
+              {qs.length === 0 && <p className="mt-2 text-sm text-navy/70">No questions of your own yet.</p>}
               <ul className="mt-2 space-y-3">
                 {qs.map((q) => (
                   <li key={q.id} className="card p-4">

@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { Building2, LogOut } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { getAccessToken } from "@/lib/auth";
 import { useLocalMode } from "@/lib/localMode";
-import { getSupabase } from "@/lib/supabase";
 import { WEB_URL } from "@/lib/hiring";
 
 /** The signed-in company account's token. Sends signed-out visitors to the company log-in. */
@@ -34,38 +32,14 @@ export function useCompanyToken(): { token: string | null; local: boolean | unde
 export function CompanyShell({ title, children, back, actions }: {
   title?: string; children: React.ReactNode; back?: { href: string; label: string }; actions?: React.ReactNode;
 }) {
-  const router = useRouter();
   const local = useLocalMode();
-  async function logout() {
-    await getSupabase()?.auth.signOut();
-    router.push("/login?as=company");
-  }
   return (
-    <div className="min-h-screen">
-      <header className="bg-navy text-cream">
-        <nav aria-label="Company" className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <div className="flex items-center gap-4">
-            <Link href="/company"><Logo variant="compact" tone="dark" /></Link>
-            <span className="hidden items-center gap-1.5 rounded-full bg-cream/10 px-3 py-1 text-xs sm:inline-flex">
-              <Building2 size={14} aria-hidden /> Company workspace
-            </span>
-          </div>
-          {local === false && (
-            <div className="flex items-center gap-3 text-sm">
-              <Link href="/company" className="text-cream/85 hover:text-cream">Positions</Link>
-              <Link href="/company/setup" className="text-cream/85 hover:text-cream">Company</Link>
-              <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 rounded-full border border-cream/60 px-3 py-1 hover:bg-cream hover:text-navy">
-                <LogOut size={14} aria-hidden /> Log out
-              </button>
-            </div>
-          )}
-        </nav>
-      </header>
-      <main className="mx-auto max-w-6xl px-5 py-8">
-        {back && <Link href={back.href} className="text-sm text-navy/70 underline">← {back.label}</Link>}
+    <div>
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+        {back && <Link href={back.href} className="text-sm text-navy/70 hover:text-navy hover:underline">← {back.label}</Link>}
         {(title || actions) && (
           <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-            {title && <h1 className="font-serif text-3xl">{title}</h1>}
+            {title && <h1 className="page-title">{title}</h1>}
             {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
           </div>
         )}
@@ -104,9 +78,9 @@ export function Loading({ what = "Loading" }: { what?: string }) {
 export function Stat({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
   return (
     <div className="card p-4">
-      <p className="text-xs uppercase tracking-wide text-navy/60">{label}</p>
+      <p className="text-xs uppercase tracking-wide text-navy/70">{label}</p>
       <p className="mt-1 font-serif text-2xl">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-navy/60">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-navy/70">{hint}</p>}
     </div>
   );
 }
@@ -123,8 +97,8 @@ export function Meter({ label, value, invert = false, compact = false }: { label
         <span className="text-navy/75">{label}</span>
         <span className="font-semibold tabular-nums">{v === null ? "—" : `${Math.round(v)}%`}</span>
       </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-cream-200" role="meter" aria-label={label}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={v ?? undefined}>
+      <div className="mt-1 h-2 overflow-hidden rounded-full bg-cream-200"
+        {...(v === null ? { "aria-hidden": true } : { role: "meter", "aria-label": label, "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(v) })}>
         {v !== null && <div className={`h-full ${tone}`} style={{ width: `${v}%` }} />}
       </div>
     </div>

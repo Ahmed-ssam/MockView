@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Flame, Mic, Send, Square } from "lucide-react";
-import { Logo } from "@/components/Logo";
 import { StyleSection } from "@/components/report/StyleSection";
 import { api, ApiError, type Challenge, type ChallengeHistoryItem, type SpecializationSummary } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
@@ -65,19 +64,10 @@ export default function ChallengePage() {
   const a = ch?.attempt;
   return (
     <div className="min-h-screen">
-      <header className="bg-navy text-cream">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Link href="/dashboard"><Logo variant="compact" tone="dark" /></Link>
-          <nav className="flex gap-5 text-sm" aria-label="Practice">
-            <Link href="/dashboard" className="text-cream/85 hover:text-cream">Dashboard</Link>
-            <Link href="/progress" className="text-cream/85 hover:text-cream">Progress</Link>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl px-5 py-10">
+      <main className="mx-auto max-w-3xl px-5 py-8 sm:px-8">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="font-serif text-3xl">Daily interview challenge</h1>
+            <h1 className="page-title">Daily interview challenge</h1>
             <p className="mt-1 text-sm text-navy/70">One question a day. Answer it in a few minutes and keep your streak alive.</p>
           </div>
           {ch && <p className="inline-flex items-center gap-1.5 rounded-full bg-sand/60 px-3 py-1 text-sm font-medium"><Flame size={16} aria-hidden /> {ch.streak.current}-day streak</p>}
@@ -97,7 +87,7 @@ export default function ChallengePage() {
           <article className="card mt-5 p-6">
             <p className="text-xs uppercase tracking-wide text-slate-blue">{new Date(`${ch.day}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "full" })} · {CATEGORY[ch.category] ?? ch.category} · {ch.field.name}</p>
             <h2 className="mt-2 font-serif text-xl leading-snug">{ch.text}</h2>
-            {ch.demo_mode && <p className="mt-2 text-xs text-navy/60">Demo mode: the question is a template and feedback is simulated.</p>}
+            {ch.demo_mode && <p className="mt-2 text-xs text-navy/70">Demo mode: the question is a template and feedback is simulated.</p>}
             {!a ? (
               <form onSubmit={submit} className="mt-5 space-y-3">
                 {voiceSupport().stt && (
@@ -143,7 +133,7 @@ export default function ChallengePage() {
             <ul className="mt-3 divide-y divide-border rounded-card border border-border bg-white">
               {hist.slice(0, 14).map((h) => (
                 <li key={`${h.day}-${h.field}`} className="flex items-center justify-between gap-3 p-3 text-sm">
-                  <span className="min-w-0"><span className="text-xs text-navy/60">{h.day} · {h.field}</span><span className="block truncate">{h.question}</span></span>
+                  <span className="min-w-0"><span className="text-xs text-navy/70">{h.day} · {h.field}</span><span className="block truncate">{h.question}</span></span>
                   <strong className="tabular-nums">{Math.round(h.score)}</strong>
                 </li>
               ))}

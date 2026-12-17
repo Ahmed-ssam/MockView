@@ -3,8 +3,6 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogOut } from "lucide-react";
-import { Logo } from "@/components/Logo";
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api, ApiError, type History } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
@@ -66,11 +64,6 @@ export default function DashboardPage() {
     });
   }, [router]);
 
-  async function logout() {
-    await getSupabase()?.auth.signOut();
-    router.replace("/login");
-  }
-
   if (state.status === "loading") return <p className="p-8 text-sm text-navy/70">Loading…</p>;
   if (state.status === "unconfigured") {
     return (
@@ -84,23 +77,7 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="bg-navy text-cream">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Logo variant="compact" tone="dark" />
-          <nav aria-label="Practice" className="flex items-center gap-5 text-sm">
-            <Link href="/challenge" className="text-cream/85 hover:text-cream">Daily challenge</Link>
-            <Link href="/progress" className="text-cream/85 hover:text-cream">Progress</Link>
-            {state.local ? (
-              <Link href="/settings" className="text-cream/85 hover:text-cream">Settings</Link>
-            ) : (
-              <button type="button" onClick={logout} className="inline-flex items-center gap-2 text-cream/85 hover:text-cream">
-                <LogOut size={16} aria-hidden /> Log out
-              </button>
-            )}
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-5 py-10">
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
         <Hero title={state.local ? "Welcome back" : `Welcome, ${state.name}`} hasHistory={!!hist && hist.items.length > 0} />
         <div className="mt-4"><KeyBanner /></div>
         <div className="mt-6"><PracticeStrip /></div>
@@ -141,7 +118,7 @@ export default function DashboardPage() {
               )}
             </section>
 
-            <section className="mt-8" aria-labelledby="hist-h">
+            <section id="history" className="mt-8 scroll-mt-6" aria-labelledby="hist-h">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="hist-h" className="font-serif text-xl">Interview history</h2>
                 <div className="flex items-center gap-3">

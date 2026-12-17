@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Clock, Mic, RotateCcw, Send, SkipForward, Square, Volume2, VolumeX, X } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { ArrowLeft, AudioLines, BarChart3, Clock, Eraser, Layers, Mic, RotateCcw, Send, SkipForward, Square, UserRound, Volume2, VolumeX, X } from "lucide-react";
 import { JoinGate } from "@/components/room/JoinGate";
 import { VoicePicker } from "@/components/room/VoicePicker";
 import { api, ApiError, type InterviewView } from "@/lib/api";
@@ -169,12 +168,12 @@ export default function InterviewRoomPage() {
   if (loadError) {
     return (
       <main className="mx-auto max-w-lg px-5 py-20 text-center">
-        <h1 className="font-serif text-2xl">{loadError}</h1>
+        <h1 className="page-title text-2xl sm:text-3xl">{loadError}</h1>
         <Link href="/dashboard" className="btn-outline mt-6">Back to dashboard</Link>
       </main>
     );
   }
-  if (!view) return <p className="p-8 text-sm text-navy/70">Loading your interview…</p>;
+  if (!view) return <p className="px-8 py-10 text-sm text-navy/70">Loading your interview…</p>;
 
   const live = view.status === "in_progress";
 
@@ -188,210 +187,237 @@ export default function InterviewRoomPage() {
 
   const q = view.current_question;
   const dir = view.language === "ar" ? "rtl" : "ltr";
-  const pct = Math.round((view.progress.answered_main / view.progress.total_main) * 100);
-  const showTextbox = !micAvailable || view.mode === "both" || answer.length > 0 || dictation.listening || !!dictation.error;
+  const total = view.progress.total_main;
+  const answered = view.progress.answered_main;
   const status = submitting ? "Answer sent" : speaker.speaking ? "Listening to your interviewer"
     : dictation.busy ? "Transcribing your answer" : dictation.listening ? "Recording your answer" : live ? "Your turn" : "Finished";
+  const modeLabel = view.mode === "text" || textOnly ? "Text" : view.mode === "both" ? "Voice & Text" : "Voice";
+  const help = dictation.busy ? "Transcribing your answer…"
+    : dictation.listening ? "Recording. Speak naturally, then press the microphone again when you're done."
+    : speaker.speaking ? "Listen to the interviewer, then press the microphone to answer. Skip audio cuts them short."
+    : micAvailable && answer ? "Review the text and fix anything misheard before sending."
+    : micAvailable ? "Press the microphone and speak, or type. You can edit the text before sending."
+    : "Ctrl+Enter sends your answer.";
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="bg-navy text-cream">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Logo variant="compact" tone="dark" />
-          <div className="flex items-center gap-4 text-sm">
-            <button type="button" onClick={() => setShowTimer((v) => !v)} aria-pressed={showTimer}
-              className="inline-flex items-center gap-1.5 text-cream/85 hover:text-cream">
-              <Clock size={16} aria-hidden />
-              {showTimer ? `${fmt(elapsed)}${view.duration_min ? ` / ${view.duration_min}:00` : ""}` : "Show timer"}
-            </button>
-            {live && (
-              <button type="button" onClick={() => setConfirmEnd(true)}
-                className="inline-flex items-center gap-1.5 rounded-control border border-cream/50 px-3 py-1.5 hover:bg-cream hover:text-navy">
-                <X size={16} aria-hidden /> End interview
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
+    <main className="mx-auto max-w-7xl px-5 py-6 sm:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link href="/dashboard" className="inline-flex min-w-0 items-center gap-2 text-sm font-semibold text-navy hover:underline">
+          <ArrowLeft size={16} aria-hidden /> <span className="truncate">Interview – {view.specialization_name}</span>
+        </Link>
+        <p role="status" className="chip border-transparent bg-cream-200 text-navy/80">
+          <span aria-hidden className={`h-2 w-2 rounded-full ${dictation.listening ? "bg-danger" : speaker.speaking ? "bg-sand-dark" : live ? "bg-success" : "bg-navy/40"}`} />
+          {status}
+        </p>
+      </div>
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 gap-6 px-5 py-6 lg:grid-cols-[260px_1fr]">
+      <div className="mt-4 grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.2fr)]">
         <aside className="space-y-4" aria-label="Interviewer">
-          <div className="card p-5 text-center">
+          <div className="relative aspect-[4/3] overflow-hidden rounded-card bg-gradient-to-b from-navy-500 via-navy-700 to-navy shadow-card">
+            <div aria-hidden className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-sand/25 blur-3xl" />
+            <div aria-hidden className="absolute -left-10 bottom-0 h-40 w-40 rounded-full bg-soft-blue/20 blur-3xl" />
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={view.interviewer.avatar_url} alt="" width={96} height={96}
-              className={`mx-auto h-24 w-24 rounded-full ${speaker.speaking ? "ring-4 ring-sand" : ""}`} />
-            <p className="mt-3 font-medium">{view.interviewer.role_title}</p>
-            <p className="mt-2 chip">{view.interviewer.personality}</p>
-            <p role="status" className="mt-3 min-h-4 text-xs text-navy/70">
-              {speaker.speaking ? "Your interviewer is speaking…" : ""}
-            </p>
-          </div>
-          <div className="card p-5 text-sm">
-            <p className="font-medium">{view.specialization_name}</p>
-            <p className="mt-0.5 text-xs capitalize text-navy/75">{view.level} · {view.difficulty}</p>
-            <div className="mt-4" role="progressbar" aria-valuemin={0} aria-valuemax={10} aria-valuenow={view.progress.answered_main}
-              aria-label="Interview progress">
-              <div className="h-2 overflow-hidden rounded-full bg-cream-200">
-                <div className="h-full bg-slate-blue transition-all" style={{ width: `${pct}%` }} />
+            <img src={view.interviewer.avatar_url} alt=""
+              className={`absolute bottom-0 left-1/2 h-[88%] w-auto -translate-x-1/2 object-contain transition ${speaker.speaking ? "scale-[1.02]" : ""}`} />
+            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-navy/95 via-navy/70 to-transparent px-5 pb-4 pt-12 text-cream">
+              <div className="flex min-w-0 items-center gap-3">
+                <UserRound size={22} className="shrink-0 text-cream/80" aria-hidden />
+                <div className="min-w-0">
+                  <p className="truncate font-semibold">{view.interviewer.role_title}</p>
+                  <p className="truncate text-xs text-cream/75">{view.interviewer.personality}</p>
+                </div>
               </div>
+              <AudioLines size={26} aria-hidden className={`shrink-0 ${speaker.speaking ? "animate-pulse text-sand" : "text-cream/50"}`} />
             </div>
-            <p className="mt-2 text-xs text-navy/70">
-              {view.progress.answered_main} of {view.progress.total_main} main questions answered
-            </p>
-            <p className="mt-3 text-xs text-navy/75">Candidate status: {status}</p>
+            <p role="status" className="sr-only">{speaker.speaking ? "Your interviewer is speaking" : ""}</p>
           </div>
+
+          <dl className="card grid grid-cols-3 divide-x divide-border text-center">
+            {[[Layers, "Field", view.specialization_name], [BarChart3, "Level", `${view.level} · ${view.difficulty}`], [Mic, "Mode", modeLabel]].map(([Icon, k, v]) => {
+              const I = Icon as typeof Layers;
+              return (
+                <div key={k as string} className="px-2 py-4">
+                  <I size={20} className="mx-auto text-navy" aria-hidden />
+                  <dt className="mt-1.5 text-xs font-semibold text-navy">{k as string}</dt>
+                  <dd className="mt-0.5 truncate px-1 text-xs capitalize text-navy/70" title={v as string}>{v as string}</dd>
+                </div>
+              );
+            })}
+          </dl>
+
           {voiceMode && view.interviewer && (
-            <details className="rounded-control border border-border bg-white p-3 text-sm">
-              <summary className="cursor-pointer font-medium">Change interviewer voice</summary>
+            <details className="card p-4 text-sm">
+              <summary className="cursor-pointer font-semibold">Interviewer voice</summary>
               <VoicePicker lang={lang} defaultGender={view.interviewer.voice_gender} speaking={speaker.speaking}
                 onPreview={() => speaker.speak([lang === "ar" ? "مرحباً! هل تسمعني بوضوح؟" : "Hello! Can you hear me clearly?"])} />
             </details>
           )}
           {speaker.noVoice && (
-            <p className="rounded-control border border-border bg-white p-3 text-xs text-navy/75">
-              No {view.language === "ar" ? "Arabic " : ""}voice is installed on this device, so the interviewer's words appear as text only.
+            <p className="card p-4 text-xs text-navy/75">
+              No {view.language === "ar" ? "Arabic " : ""}voice is installed on this device, so the interviewer&apos;s words appear as text only.
             </p>
           )}
           {view.demo_mode && (
-            <p className="rounded-control border border-sand-dark/60 bg-sand/40 p-3 text-xs">
-              <strong>Demo mode.</strong> No AI provider is configured. Questions are templates and feedback is simulated, so don't treat it as real.
+            <p className="rounded-card border border-sand-dark/50 bg-sand-50 p-4 text-xs">
+              <strong>Demo mode.</strong> No AI provider is configured. Questions are templates and feedback is simulated, so don&apos;t treat it as real.
             </p>
           )}
         </aside>
 
-        <section className="flex min-h-[28rem] flex-col" aria-label="Interview conversation">
-          {q && live && (
-            <h1 className="mb-3 font-serif text-xl">
-              {q.kind === "intro" ? "Introduction" : `Question ${q.position} of ${view.progress.total_main}`}
-              {q.is_followup && <span className="ml-2 chip align-middle">Follow-up</span>}
-            </h1>
-          )}
+        <section className="flex min-w-0 flex-col gap-4" aria-label="Interview conversation">
+          <div className="card flex min-h-[24rem] flex-col p-5">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="font-sans text-base font-semibold text-navy">
+                {q && live ? (q.kind === "intro" ? "Introduction" : `Question ${q.position} of ${total}`) : live ? "All questions answered" : "Interview ended"}
+                {q && live && q.is_followup && <span className="ml-2 chip align-middle">Follow-up</span>}
+              </h1>
+              <button type="button" onClick={() => setShowTimer((v) => !v)} aria-pressed={showTimer}
+                className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-semibold tabular-nums text-navy hover:bg-cream-200">
+                <Clock size={17} aria-hidden />
+                {showTimer ? `${fmt(elapsed)}${view.duration_min ? ` / ${view.duration_min}:00` : ""}` : <span className="font-medium text-navy/70">Show timer</span>}
+              </button>
+            </div>
+            <div className="mt-3 flex gap-1.5" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={answered}
+              aria-label="Interview progress">
+              {Array.from({ length: total }).map((_, i) => (
+                <span key={i} aria-hidden className={`h-1.5 flex-1 rounded-full ${i < answered ? "bg-navy" : i === answered && live ? "bg-ocean/60" : "bg-cream-200"}`} />
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-navy/70">{answered} of {total} main questions answered</p>
 
-          <div ref={logRef} role="log" aria-live="polite" aria-label="Conversation history" dir={dir}
-            className="card flex-1 space-y-3 overflow-y-auto p-4" style={{ maxHeight: "50vh" }}>
-            {view.messages.map((m, i) => (
-              <div key={i} className={`flex ${m.role === "candidate" ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[85%] whitespace-pre-wrap rounded-card px-4 py-2.5 text-sm ${
-                  m.role === "candidate" ? "bg-sand/50" : "bg-navy text-cream"}`}>
-                  <span className="sr-only">{m.role === "candidate" ? "You: " : "Interviewer: "}</span>
-                  {m.text}
+            <div ref={logRef} role="log" aria-live="polite" aria-label="Conversation history" dir={dir}
+              className="mt-4 flex-1 space-y-4 overflow-y-auto pr-1" style={{ maxHeight: "52vh" }}>
+              {view.messages.map((m, i) => (
+                <div key={i} className={`flex items-start gap-3 ${m.role === "candidate" ? "flex-row-reverse" : ""}`}>
+                  {m.role === "candidate" ? (
+                    <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ocean-100 text-ocean"><UserRound size={18} /></span>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={view.interviewer.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full bg-navy object-cover" />
+                  )}
+                  <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                    m.role === "candidate" ? "rounded-tr-md border border-ocean-100 bg-ocean-50 text-navy" : "rounded-tl-md bg-cream-200/70 text-navy"}`}>
+                    <span className="sr-only">{m.role === "candidate" ? "You: " : "Interviewer: "}</span>
+                    {m.text}
+                  </div>
                 </div>
-              </div>
-            ))}
-            {submitting && <p role="status" className="text-xs text-navy/75">Your interviewer is thinking…</p>}
+              ))}
+              {submitting && <p role="status" className="pl-12 text-xs text-navy/70">Your interviewer is thinking…</p>}
+            </div>
           </div>
 
           {live && !view.ready_to_finish && q && (
-            <form className="mt-4" onSubmit={(e) => { e.preventDefault(); void send(false); }}>
-              {micAvailable && (
-                <div className="mb-3">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button type="button" onClick={toggleMic} disabled={speaker.speaking || submitting || dictation.busy}
-                      aria-pressed={dictation.listening}
-                      className={`inline-flex items-center gap-2 rounded-control px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                        dictation.listening ? "bg-danger text-white hover:opacity-90" : "bg-sand text-navy hover:bg-sand-dark"}`}>
-                      {dictation.listening ? <><Square size={16} aria-hidden /> Stop recording</>
-                        : <><Mic size={16} aria-hidden /> {answer ? "Continue answering" : "Start answering"}</>}
+            <form className="card p-4" onSubmit={(e) => { e.preventDefault(); void send(false); }}>
+              <label htmlFor="answer" className="sr-only">{micAvailable ? "Your answer (transcript, you can edit it)" : "Your answer"}</label>
+              <textarea id="answer" ref={inputRef} rows={4} dir={dir} value={answer} maxLength={MAX}
+                disabled={submitting} readOnly={dictation.listening || dictation.busy}
+                onChange={(e) => setAnswer(e.target.value)}
+                onPaste={(e) => { metrics.current.pasted += e.clipboardData.getData("text").length; metrics.current.pastes += 1; }}
+                onKeyDown={(e) => {
+                  metrics.current.keys += 1;
+                  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) metrics.current.typed += 1;
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void send(false); }
+                }}
+                className="w-full resize-none bg-transparent px-1 py-1 text-[15px] text-navy outline-none placeholder:text-navy/45 disabled:opacity-60 read-only:text-navy/80"
+                placeholder={dictation.listening ? "Listening…" : micAvailable ? "Speak or type your answer…" : "Type your answer…"} />
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-3">
+                <p role="status" className="min-w-0 flex-1 text-xs text-navy/70">
+                  {dictation.listening && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-danger align-middle" aria-hidden />}
+                  {help} <span className="tabular-nums text-navy/70">· {answer.length}/{MAX}</span>
+                </p>
+                <div className="flex items-center gap-2">
+                  {micAvailable && (
+                    <button type="button" onClick={toggleMic} disabled={speaker.speaking || submitting || dictation.busy} aria-pressed={dictation.listening}
+                      aria-label={dictation.listening ? "Stop recording" : answer ? "Continue answering by voice" : "Start answering by voice"}
+                      title={dictation.listening ? "Stop recording" : "Answer by voice"}
+                      className={`flex h-11 w-11 items-center justify-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        dictation.listening ? "border-danger bg-danger text-white" : "border-border bg-white text-navy hover:border-navy"}`}>
+                      {dictation.listening ? <Square size={16} aria-hidden /> : <Mic size={19} aria-hidden />}
                     </button>
-                    {speaker.speaking && (
-                      <button type="button" onClick={speaker.cancel} className="btn-outline">Skip audio</button>
-                    )}
-                    <button type="button" onClick={() => speaker.speak([q.text])}
-                      disabled={speaker.speaking || dictation.listening || !voiceOn} className="btn-outline disabled:opacity-50">
-                      <RotateCcw size={16} aria-hidden /> Repeat question
-                    </button>
-                    <button type="button" onClick={() => { speaker.cancel(); setVoiceOn((v) => !v); }} aria-pressed={!voiceOn}
-                      className="btn-outline">
-                      {voiceOn ? <Volume2 size={16} aria-hidden /> : <VolumeX size={16} aria-hidden />}
-                      {voiceOn ? "Mute interviewer" : "Unmute interviewer"}
-                    </button>
-                  </div>
-                  <p role="status" className="mt-2 text-xs text-navy/70">
-                    {dictation.busy ? "Transcribing your answer…"
-                      : dictation.listening
-                      ? <><span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-danger align-middle" aria-hidden />Recording. Speak naturally, then press Stop when you're done.</>
-                      : speaker.speaking ? "Listen to the interviewer, then press Start answering. Press Skip audio to cut them short."
-                      : answer ? "Review the text below and fix anything misheard before sending."
-                      : "Press Start answering and speak. You can review and edit the text before sending."}
-                  </p>
+                  )}
+                  <button type="submit" disabled={submitting || dictation.busy} aria-label={submitting ? "Sending" : "Send answer"} title="Send answer"
+                    className="flex h-11 w-11 items-center justify-center rounded-full bg-navy text-cream shadow-card transition hover:bg-navy-600 disabled:cursor-wait disabled:opacity-60">
+                    <Send size={18} aria-hidden />
+                  </button>
                 </div>
-              )}
-
-              {showTextbox && (
-                <>
-                  <label htmlFor="answer" className="mb-1.5 block text-sm font-medium">
-                    {micAvailable ? "Your answer (transcript, you can edit it)" : "Your answer"}
-                  </label>
-                  <textarea id="answer" ref={inputRef} rows={5} dir={dir} value={answer} maxLength={MAX}
-                    disabled={submitting} readOnly={dictation.listening || dictation.busy}
-                    onChange={(e) => setAnswer(e.target.value)}
-                    onPaste={(e) => { metrics.current.pasted += e.clipboardData.getData("text").length; metrics.current.pastes += 1; }}
-                    onKeyDown={(e) => {
-                      metrics.current.keys += 1;
-                      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) metrics.current.typed += 1;
-                      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); void send(false); }
-                    }}
-                    className="w-full rounded-control border border-border bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-blue focus:ring-2 focus:ring-soft-blue/50 disabled:opacity-60 read-only:bg-cream"
-                    placeholder={micAvailable ? "Your spoken answer appears here" : "Type your answer. Ctrl+Enter to submit."} />
-                  <p className="mt-1 text-xs text-navy/75">{answer.length} / {MAX}</p>
-                </>
-              )}
-
+              </div>
               {dictation.error && (
-                <p role="alert" className="mt-2 rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{dictation.error}</p>
+                <p role="alert" className="mt-3 rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{dictation.error}</p>
               )}
               {submitError && (
-                <p role="alert" className="mt-2 rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{submitError}</p>
+                <p role="alert" className="mt-3 rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{submitError}</p>
               )}
-              <div className="mt-3 flex flex-wrap gap-3">
-                <button type="submit" disabled={submitting || dictation.busy} className="btn-primary disabled:cursor-wait disabled:opacity-60">
-                  <Send size={16} aria-hidden /> {submitting ? "Sending…" : "Send answer"}
-                </button>
-                {answer && !dictation.listening && (
-                  <button type="button" disabled={submitting} onClick={() => { setAnswer(""); setUsedVoice(false); }}
-                    className="btn-outline">Clear and re-record</button>
+              <div className="mt-3 flex flex-wrap gap-2 text-sm">
+                {voiceMode && speaker.speaking && (
+                  <button type="button" onClick={speaker.cancel} className="btn-outline px-3.5 py-1.5">Skip audio</button>
                 )}
-                <button type="button" disabled={submitting} onClick={() => void send(true)} className="btn-outline disabled:opacity-60">
-                  <SkipForward size={16} aria-hidden /> {q.kind === "intro" ? "Skip introduction" : "Skip question"}
+                {voiceMode && (
+                  <button type="button" onClick={() => speaker.speak([q.text])} disabled={speaker.speaking || dictation.listening || !voiceOn}
+                    className="btn-outline px-3.5 py-1.5 disabled:opacity-50"><RotateCcw size={15} aria-hidden /> Repeat question</button>
+                )}
+                {voiceMode && (
+                  <button type="button" onClick={() => { speaker.cancel(); setVoiceOn((v) => !v); }} aria-pressed={!voiceOn} className="btn-outline px-3.5 py-1.5">
+                    {voiceOn ? <Volume2 size={15} aria-hidden /> : <VolumeX size={15} aria-hidden />}{voiceOn ? "Mute interviewer" : "Unmute interviewer"}
+                  </button>
+                )}
+                {answer && !dictation.listening && (
+                  <button type="button" disabled={submitting} onClick={() => { setAnswer(""); setUsedVoice(false); }} className="btn-outline px-3.5 py-1.5">
+                    <Eraser size={15} aria-hidden /> {micAvailable ? "Clear and re-record" : "Clear"}
+                  </button>
+                )}
+                <button type="button" disabled={submitting} onClick={() => void send(true)} className="btn-outline px-3.5 py-1.5 disabled:opacity-60">
+                  <SkipForward size={15} aria-hidden /> {q.kind === "intro" ? "Skip introduction" : "Skip question"}
                 </button>
               </div>
             </form>
           )}
 
           {live && view.ready_to_finish && (
-            <div className="card mt-4 p-6 text-center">
-              <h2 className="font-serif text-xl">Interview complete</h2>
+            <div className="card p-6 text-center">
+              <h2 className="font-serif text-2xl">Interview complete</h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-navy/75">
-                All {view.progress.total_main} questions are answered and saved. Generate your report to see your scores, radar chart and study plan.
+                All {total} questions are answered and saved. Generate your report to see your scores, radar chart and study plan.
               </p>
               {finishError && <p role="alert" className="mt-3 text-sm text-danger">{finishError}</p>}
-              <button type="button" onClick={finishInterview} disabled={finishing}
-                className="btn-cta mt-4 disabled:cursor-wait disabled:opacity-60">
-                {finishing ? "Building your report…" : "View my report"}
-              </button>
-              <Link href="/dashboard" className="btn-outline mt-4">Back to dashboard</Link>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                <button type="button" onClick={finishInterview} disabled={finishing} className="btn-cta disabled:cursor-wait disabled:opacity-60">
+                  {finishing ? "Building your report…" : "View my report"}
+                </button>
+                <Link href="/dashboard" className="btn-outline">Back to dashboard</Link>
+              </div>
             </div>
           )}
 
           {!live && (
-            <div className="card mt-4 p-6 text-center">
-              <h2 className="font-serif text-xl">This interview has ended</h2>
-              {view.status === "completed" && <Link href={`/interview/${id}/report`} className="btn-cta mt-4 mr-2">View report</Link>}
-              <Link href="/interview/new" className="btn-primary mt-4">Start a new interview</Link>
+            <div className="card p-6 text-center">
+              <h2 className="font-serif text-2xl">This interview has ended</h2>
+              <div className="mt-5 flex flex-wrap justify-center gap-3">
+                {view.status === "completed" && <Link href={`/interview/${id}/report`} className="btn-cta">View report</Link>}
+                <Link href="/interview/new" className="btn-primary">Start a new interview</Link>
+              </div>
+            </div>
+          )}
+
+          {live && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <button type="button" onClick={() => setConfirmEnd(true)} className="btn-danger-outline py-2">
+                <X size={16} aria-hidden /> End Interview
+              </button>
+              <p className="text-xs text-navy/70">Your answers are saved after each question.</p>
             </div>
           )}
         </section>
-      </main>
+      </div>
 
       <dialog ref={dialogRef} onClose={() => setConfirmEnd(false)} aria-labelledby="end-title"
-        className="rounded-card border border-border p-6 backdrop:bg-navy/50">
+        className="rounded-card border border-border bg-cream-50 p-6 shadow-lift backdrop:bg-navy/50">
         <h2 id="end-title" className="font-serif text-xl">End this interview?</h2>
-        <p className="mt-2 max-w-sm text-sm text-navy/75">Your progress is saved, but you won't be able to continue this interview.</p>
+        <p className="mt-2 max-w-sm text-sm text-navy/75">Your progress is saved, but you won&apos;t be able to continue this interview.</p>
         <div className="mt-5 flex justify-end gap-3">
           <button type="button" autoFocus onClick={() => setConfirmEnd(false)} className="btn-outline">Keep going</button>
           <button type="button" onClick={endInterview} className="btn-primary">End interview</button>
         </div>
       </dialog>
-    </div>
+    </main>
   );
 }

@@ -62,7 +62,7 @@ export function SpecializationStep({ selectedSlug, onSelect, onNext }: {
       <div className="mt-6 flex flex-col gap-4 md:flex-row md:items-center">
         <div className="relative shrink-0 md:w-80">
           <label htmlFor="search" className="sr-only">Search specializations</label>
-          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy/50" aria-hidden />
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-navy/70" aria-hidden />
           <input id="search" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
             placeholder="Search fields, topics, tools…"
             className="w-full rounded-control border border-border bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-slate-blue focus:ring-2 focus:ring-soft-blue/50" />

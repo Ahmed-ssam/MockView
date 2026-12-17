@@ -98,7 +98,7 @@ export function ApplicantsTab({ positionId, getToken, selected, setSelected, onS
         {!list ? <Loading /> : (
           <div className="card mt-3 overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-navy/60">
+              <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-navy/70">
                 <tr>
                   <th className="p-3"><input type="checkbox" aria-label="Select all shown" checked={allChecked}
                     onChange={() => { const n = new Set(selected); shown.forEach((a) => allChecked ? n.delete(a.id) : n.add(a.id)); setSelected(n); }} /></th>
@@ -113,12 +113,12 @@ export function ApplicantsTab({ positionId, getToken, selected, setSelected, onS
                       <td className="p-3"><input type="checkbox" aria-label={`Select ${a.full_name}`} checked={selected.has(a.id)} onChange={() => toggle(a.id)} /></td>
                       <td className="p-3">
                         <Link href={`/company/applicants/${a.id}`} className="font-medium hover:underline">{a.full_name}</Link>
-                        <p className="text-xs text-navy/60">{a.email}{a.phone ? ` · ${a.phone}` : ""}</p>
+                        <p className="text-xs text-navy/70">{a.email}{a.phone ? ` · ${a.phone}` : ""}</p>
                       </td>
                       <td className="p-3 text-xs">
                         {a.cv_url ? <a href={a.cv_url} target="_blank" rel="noreferrer noopener" className="underline">Open</a> : a.has_cv_text ? "Uploaded" : "—"}
                       </td>
-                      <td className="p-3 text-xs">{inv ? <>{when(inv.starts_at)}<br /><span className="text-navy/60">{inv.status} · email {inv.email_status}</span></> : "Not scheduled"}</td>
+                      <td className="p-3 text-xs">{inv ? <>{when(inv.starts_at)}<br /><span className="text-navy/70">{inv.status} · email {inv.email_status}</span></> : "Not scheduled"}</td>
                       <td className="p-3">
                         <div className="flex flex-wrap gap-1">
                           <Badge tone={a.status === "completed" ? "good" : a.status === "needs_review" ? "warn" : "neutral"}>{STATUS_LABEL[a.status] ?? a.status}</Badge>

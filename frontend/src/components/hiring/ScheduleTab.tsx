@@ -96,7 +96,7 @@ export function ScheduleTab({ position, getToken, selected, setSelected }: {
             <input id="grace" type="number" min={5} max={240} className={inputCls} value={grace} onChange={(e) => setGrace(Math.max(5, Number(e.target.value) || 5))} />
           </Field>
         </div>
-        <p className="text-xs text-navy/60">Times are in your computer&apos;s time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
+        <p className="text-xs text-navy/70">Times are in your computer&apos;s time zone ({Intl.DateTimeFormat().resolvedOptions().timeZone}).</p>
         <button type="submit" disabled={busy || selected.size === 0} className="btn-primary disabled:opacity-50">Schedule</button>
       </form>
 
@@ -125,7 +125,7 @@ export function ScheduleTab({ position, getToken, selected, setSelected }: {
             <ul className="mt-3 space-y-2 text-sm">
               {sent.manual.map((m) => (
                 <li key={m.invitation_id} className="flex flex-wrap items-center justify-between gap-2 rounded-control bg-white p-2">
-                  <span>{m.applicant} <span className="text-navy/60">· {m.email} · {when(m.starts_at)}</span></span>
+                  <span>{m.applicant} <span className="text-navy/70">· {m.email} · {when(m.starts_at)}</span></span>
                   <span className="flex items-center gap-2">
                     <code className="rounded bg-cream-200 px-2 py-0.5 font-mono text-xs">{m.code}</code>
                     <button type="button" className="text-xs underline" onClick={() => navigator.clipboard?.writeText(m.message)}>Copy message</button>
@@ -138,14 +138,14 @@ export function ScheduleTab({ position, getToken, selected, setSelected }: {
         {!list ? <Loading /> : invitations.length === 0 ? <p className="text-sm text-navy/70">Nothing scheduled yet.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-sm">
-              <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-navy/60">
+              <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-navy/70">
                 <tr><th className="p-2">Applicant</th><th className="p-2">When</th><th className="p-2">Group</th><th className="p-2">Status</th><th className="p-2">Actions</th></tr>
               </thead>
               <tbody>
                 {invitations.map((i) => (
                   <tr key={i.id} className="border-b border-border/60 last:border-0">
-                    <td className="p-2">{i.applicant.full_name}<p className="text-xs text-navy/60">{i.applicant.email}</p></td>
-                    <td className="p-2 text-xs">{when(i.starts_at)} · {i.duration_min} min<br /><span className="text-navy/60">{KIND_LABEL[i.kinds]}</span></td>
+                    <td className="p-2">{i.applicant.full_name}<p className="text-xs text-navy/70">{i.applicant.email}</p></td>
+                    <td className="p-2 text-xs">{when(i.starts_at)} · {i.duration_min} min<br /><span className="text-navy/70">{KIND_LABEL[i.kinds]}</span></td>
                     <td className="p-2 text-xs">{i.group_label ?? "—"}</td>
                     <td className="p-2"><div className="flex flex-wrap gap-1">
                       <Badge tone={i.status === "completed" ? "good" : ["revoked", "terminated", "expired"].includes(i.status) ? "bad" : "neutral"}>{i.status}</Badge>

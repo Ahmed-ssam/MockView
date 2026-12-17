@@ -68,3 +68,110 @@ export function Dots({ className = "" }: { className?: string }) {
     </svg>
   );
 }
+
+/** Settings header art: a navy key card with a gold key, over two paler cards. */
+export function ApiKeyArt({ className = "" }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 320 200" className={className} fill="none">
+      <ellipse cx="170" cy="186" rx="120" ry="10" fill={N} opacity=".08" />
+      <rect x="150" y="16" width="150" height="100" rx="14" transform="rotate(12 225 66)" fill="#E9E2D4" />
+      <rect x="128" y="30" width="150" height="100" rx="14" transform="rotate(6 203 80)" fill="#F3EEE4" stroke="#E2D9C7" />
+      <g transform="rotate(-14 150 110)">
+        <rect x="70" y="52" width="170" height="112" rx="16" fill={N} />
+        <rect x="70" y="52" width="170" height="112" rx="16" fill="url(#mvKeyShine)" />
+        <rect x="90" y="74" width="34" height="24" rx="5" fill={A} opacity=".9" />
+        <path d="M96 86h22M107 74v24" stroke={N} strokeOpacity=".35" />
+        <path d="M90 120h60M90 134h36" stroke={B} strokeWidth="5" strokeLinecap="round" opacity=".55" />
+        <rect x="170" y="128" width="50" height="22" rx="6" fill={C} opacity=".9" />
+      </g>
+      <g>
+        <circle cx="206" cy="88" r="24" fill={A} stroke={N} strokeOpacity=".15" />
+        <circle cx="206" cy="88" r="9" fill={N} />
+        <rect x="226" y="81" width="72" height="14" rx="7" fill={A} />
+        <rect x="270" y="93" width="10" height="16" rx="3" fill={A} />
+        <rect x="286" y="93" width="10" height="11" rx="3" fill={A} />
+      </g>
+      <defs>
+        <linearGradient id="mvKeyShine" x1="70" y1="52" x2="240" y2="164">
+          <stop stopColor="#fff" stopOpacity=".12" /><stop offset="1" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
+/** Home hero: a desk lamp lighting a laptop with the MockView mark, a plant and a stack of books. */
+export function DeskScene({ className = "" }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 520 380" className={className} fill="none">
+      <defs>
+        <radialGradient id="mvGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(345 175) rotate(90) scale(165 175)">
+          <stop stopColor="#F4C992" stopOpacity=".42" /><stop offset=".55" stopColor="#F4C992" stopOpacity=".1" /><stop offset="1" stopColor="#F4C992" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="mvCone" x1="360" y1="90" x2="300" y2="330" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#FCE7C2" stopOpacity=".55" /><stop offset="1" stopColor="#F4C992" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="mvScreen" x1="210" y1="170" x2="370" y2="300" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#1F3D66" /><stop offset="1" stopColor="#0E2442" />
+        </linearGradient>
+        <linearGradient id="mvDesk" x1="0" y1="320" x2="0" y2="380" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#3A2A1E" /><stop offset="1" stopColor="#21170F" />
+        </linearGradient>
+      </defs>
+      <rect width="520" height="380" fill="url(#mvGlow)" />
+      {/* light cone */}
+      <path d="M392 92 L240 330 H470 Z" fill="url(#mvCone)" />
+      {/* desk */}
+      <rect x="0" y="322" width="520" height="58" fill="url(#mvDesk)" />
+      <rect x="0" y="320" width="520" height="4" fill="#5A4230" />
+      {/* lamp */}
+      <ellipse cx="470" cy="322" rx="40" ry="7" fill="#0B1F3B" />
+      <path d="M470 318 L452 168 L392 92" stroke="#122A4B" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="452" cy="168" r="8" fill="#1B3558" />
+      <path d="M352 56 L428 84 L404 128 L340 104 Z" fill="#12294A" />
+      <path d="M340 104 L404 128" stroke="#F4C992" strokeWidth="3" strokeLinecap="round" />
+      <ellipse cx="372" cy="117" rx="20" ry="6" transform="rotate(20 372 117)" fill="#FFF3DA" />
+      {/* plant */}
+      <path d="M118 322 h56 l-6 -52 h-44 z" fill="#E8D9C2" />
+      <path d="M124 270 h44" stroke="#CDB894" strokeWidth="3" />
+      <path d="M146 270 C140 230 112 214 96 196 C122 200 146 222 148 262" fill="#4E6B3A" />
+      <path d="M148 268 C152 222 176 196 202 184 C190 214 170 236 152 266" fill="#5F7F45" />
+      <path d="M146 268 C136 236 140 206 150 178 C160 206 158 236 150 266" fill="#6E9150" />
+      <path d="M140 270 C118 252 96 252 78 246 C98 236 128 244 144 264" fill="#557540" />
+      {/* books */}
+      <rect x="408" y="290" width="104" height="16" rx="3" fill="#C99A5B" />
+      <rect x="414" y="306" width="96" height="16" rx="3" fill="#E4C48F" />
+      <rect x="402" y="274" width="98" height="16" rx="3" fill="#8A5A2E" />
+      <path d="M408 282 h84M414 298 h90M420 314 h84" stroke="#fff" strokeOpacity=".25" />
+      {/* laptop */}
+      <path d="M196 168 h176 a10 10 0 0 1 10 10 v120 h-196 v-120 a10 10 0 0 1 10 -10 z" fill="#0B1F3B" stroke="#24456F" strokeWidth="3" />
+      <rect x="198" y="180" width="172" height="112" rx="4" fill="url(#mvScreen)" />
+      <path d="M168 298 h232 l-14 24 h-204 z" fill="#C8CFD9" />
+      <path d="M260 304 h48" stroke="#8C96A5" strokeWidth="4" strokeLinecap="round" />
+      {/* the M mark on screen */}
+      <g transform="translate(284 236)">
+        <path d="M-28 22 V-18 L-12 -2 L0 -18 L12 -2 L28 -18 V22 H16 V4 L4 16 H-4 L-16 4 V22 Z" fill="#F8F4EC" />
+        <path d="M-6 8 h12 v8 h-12 z" fill="#8FB6D9" />
+      </g>
+    </svg>
+  );
+}
+
+/** Resume and job description sheets, for the home page. */
+export function PapersArt({ className = "" }: { className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 220 150" className={className} fill="none">
+      <g transform="rotate(-8 70 80)">
+        <rect x="20" y="22" width="104" height="124" rx="8" fill="#fff" stroke="#E6DECF" />
+        <text x="34" y="46" fontSize="13" fontWeight="700" fill="#0B1F3B" fontFamily="Inter, sans-serif">Resume</text>
+        {[62, 74, 86, 98, 110, 122].map((y, i) => <rect key={y} x="34" y={y} width={i % 3 === 2 ? 50 : 76} height="5" rx="2.5" fill="#8FB6D9" opacity=".7" />)}
+      </g>
+      <g transform="rotate(6 160 80)">
+        <rect x="110" y="30" width="96" height="112" rx="8" fill="#FFFDF9" stroke="#E6DECF" />
+        <rect x="146" y="44" width="24" height="18" rx="3" fill="#F4C992" stroke="#0B1F3B" strokeOpacity=".4" />
+        <text x="122" y="80" fontSize="10.5" fontWeight="700" fill="#0B1F3B" fontFamily="Inter, sans-serif">Job Description</text>
+        {[92, 104, 116].map((y, i) => <rect key={y} x="122" y={y} width={i === 2 ? 44 : 70} height="5" rx="2.5" fill="#B9C6D6" />)}
+      </g>
+    </svg>
+  );
+}

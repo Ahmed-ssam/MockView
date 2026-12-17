@@ -85,7 +85,7 @@ export default function ApplicantPage() {
             {photo
               // eslint-disable-next-line @next/next/no-img-element
               ? <img src={photo} alt={`Identity photo of ${a.full_name}`} className="w-full rounded-control" />
-              : <p className="text-xs text-navy/60">No identity photo yet.</p>}
+              : <p className="text-xs text-navy/70">No identity photo yet.</p>}
             {d.identity.map((i) => <p key={i.invitation_id} className="text-xs text-navy/70">Verified as &quot;{i.verified_name ?? "—"}&quot; {when(i.verified_at)}</p>)}
             <p><a href={`mailto:${a.email}`} className="underline">{a.email}</a></p>
             {a.phone && <p>{a.phone}</p>}
@@ -103,7 +103,7 @@ export default function ApplicantPage() {
             <section className="card p-5 text-sm">
               <h2 className="font-semibold">Form answers</h2>
               <dl className="mt-2 space-y-2">
-                {Object.entries(a.extra).map(([k, v]) => <div key={k}><dt className="text-xs text-navy/60">{k}</dt><dd className="whitespace-pre-wrap">{v || "—"}</dd></div>)}
+                {Object.entries(a.extra).map(([k, v]) => <div key={k}><dt className="text-xs text-navy/70">{k}</dt><dd className="whitespace-pre-wrap">{v || "—"}</dd></div>)}
               </dl>
             </section>
           )}
@@ -143,7 +143,7 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="font-serif text-xl">{iv.kind === "technical" ? "Technical interview" : "HR interview"}</h2>
-          <p className="text-xs text-navy/60">{when(iv.started_at)} · {iv.status}{iv.terminated_reason ? ` · ${iv.terminated_reason}` : ""}</p>
+          <p className="text-xs text-navy/70">{when(iv.started_at)} · {iv.status}{iv.terminated_reason ? ` · ${iv.terminated_reason}` : ""}</p>
         </div>
         <Badge tone={iv.warnings >= 3 ? "bad" : iv.warnings ? "warn" : "good"}>{iv.warnings} warning{iv.warnings === 1 ? "" : "s"}</Badge>
       </div>
@@ -202,7 +202,7 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
           <ol className="mt-2 space-y-1 text-xs">
             {windows.map((e, i) => (
               <li key={i}>
-                <span className="tabular-nums text-navy/60">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}
+                <span className="tabular-nums text-navy/70">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}
                 {opened(e.detail) && <> · <span className="break-words">{opened(e.detail)}</span></>}
                 {e.counted && <span className="ml-1 text-danger">(warning)</span>}
               </li>
@@ -217,7 +217,7 @@ function InterviewBlock({ iv, getToken }: { iv: ApplicantInterview; getToken: ()
           <ol className="mt-2 space-y-1 text-xs">
             {counted.map((e, i) => (
               <li key={i}>
-                <span className="tabular-nums text-navy/60">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}
+                <span className="tabular-nums text-navy/70">{when(e.at)}</span> · {EVENT_LABEL[e.kind] ?? e.kind}
                 {opened(e.detail) && <> · {opened(e.detail)}</>}
               </li>
             ))}

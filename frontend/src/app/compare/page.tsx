@@ -6,7 +6,6 @@ import { Suspense, useEffect, useState } from "react";
 import { Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer } from "recharts";
 import { api, ApiError, type Comparison } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
-import { SiteNav } from "@/components/SiteNav";
 
 const fmt = (d: number | null) => d === null ? "—" : `${d > 0 ? "+" : ""}${d.toFixed(1)}`;
 
@@ -33,7 +32,7 @@ function Inner() {
   const when = (d: string) => new Date(d).toLocaleDateString();
   return (
     <>
-      <h1 className="font-serif text-3xl">Compare interviews</h1>
+      <h1 className="page-title">Compare interviews</h1>
       <p className="mt-1 text-navy/75">{data.specialization}</p>
       {(data.before.demo_mode || data.after.demo_mode) && <p role="note" className="mt-3 rounded-control bg-sand/60 px-3 py-2 text-sm">One or both reports are demo-mode, so their scores are simulated.</p>}
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
@@ -70,8 +69,8 @@ function Inner() {
 export default function ComparePage() {
   return (
     <>
-      <SiteNav />
-      <main className="mx-auto max-w-4xl px-5 py-8"><Suspense fallback={null}><Inner /></Suspense></main>
+      
+      <main className="mx-auto max-w-4xl px-5 py-8 sm:px-8"><Suspense fallback={null}><Inner /></Suspense></main>
     </>
   );
 }

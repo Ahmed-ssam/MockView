@@ -1,8 +1,6 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { Logo } from "@/components/Logo";
 import { KeyBanner } from "@/components/KeyBanner";
 import { SpecializationStep } from "@/components/interview/SpecializationStep";
 import { ConfigStep } from "@/components/interview/ConfigStep";
@@ -10,7 +8,7 @@ import { InterviewerStep } from "@/components/interview/InterviewerStep";
 import { DEFAULT_CONFIG, interviewConfigSchema, type InterviewConfig } from "@/lib/interviewConfig";
 import { voiceSupport } from "@/lib/voice";
 import { Faces } from "@/components/panels";
-import { InterviewScene } from "@/components/art";
+import { PageHeader } from "@/components/shell/PageHeader";
 
 type Draft = Partial<InterviewConfig>;
 type Persisted = { step: 1 | 2 | 3; draft: Draft; specializationName?: string };
@@ -79,33 +77,29 @@ export default function NewInterviewPage() {
   if (!ready) return null;
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-border bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Link href="/"><Logo variant="compact" /></Link>
-          <nav aria-label="Progress">
-            <ol className="flex items-center gap-2 text-xs text-navy/70 sm:gap-4 sm:text-sm">
-              {["Field", "Configuration", "Interviewer"].map((label, i) => (
-                <li key={label} aria-current={step === i + 1 ? "step" : undefined}
-                  className={step === i + 1 ? "font-semibold text-navy" : ""}>
-                  {i + 1}. {label}
+    <div>
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+        <PageHeader crumbs={[{ href: "/dashboard", label: "Dashboard" }, { label: "New Interview" }]}
+          title={step === 1 ? "What are you interviewing for?" : step === 2 ? "Set the scene" : "Meet your interviewer"}
+          subtitle={step === 1 ? "Pick the specialization your questions will come from." : step === 2 ? "Level, difficulty and an optional resume or job description shape the questions." : "Each interviewer has a different style and voice."}
+          actions={<Faces size={40} />} />
+        <nav aria-label="Steps" className="mt-6">
+          <ol className="grid grid-cols-3 gap-2 sm:gap-3">
+            {["Field", "Configuration", "Interviewer"].map((label, i) => {
+              const n = i + 1, done = step > n, on = step === n;
+              return (
+                <li key={label} aria-current={on ? "step" : undefined}
+                  className={`flex items-center gap-2.5 rounded-full border px-3 py-2 text-xs font-medium sm:text-sm ${
+                    on ? "border-navy bg-navy text-cream" : done ? "border-ocean/30 bg-ocean-50 text-navy" : "border-border bg-cream-50 text-navy/70"}`}>
+                  <span aria-hidden className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                    on ? "bg-sand text-navy" : done ? "bg-ocean text-white" : "bg-cream-200 text-navy/70"}`}>{done ? "✓" : n}</span>
+                  <span className="truncate">{label}</span>
                 </li>
-              ))}
-            </ol>
-          </nav>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-5 py-8">
-        <div className="mb-4"><KeyBanner /></div>
-        <div className="relative mb-6 flex items-center justify-between gap-6 overflow-hidden rounded-card bg-navy px-6 py-5 text-cream">
-          <div>
-            <p className="font-serif text-2xl">{step === 1 ? "What are you interviewing for?" : step === 2 ? "Set the scene" : "Meet your interviewer"}</p>
-            <p className="mt-1 max-w-md text-sm text-cream/80">{step === 1 ? "Pick the specialization your questions will come from." : step === 2 ? "Level, difficulty and optional resume or job description shape the questions." : "Each interviewer has a different style and voice."}</p>
-            <div className="mt-3"><Faces size={40} /></div>
-          </div>
-          <InterviewScene className="hidden h-28 w-auto shrink-0 sm:block" />
-        </div>
+              );
+            })}
+          </ol>
+        </nav>
+        <div className="mb-6 mt-4"><KeyBanner /></div>
         {step === 1 && (
           <SpecializationStep
             selectedSlug={draft.specialization_slug}

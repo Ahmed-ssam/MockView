@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { CheckCircle2, Circle, Flame, TrendingDown, TrendingUp } from "lucide-react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Logo } from "@/components/Logo";
 import { api, ApiError, type ProgressData, type ProgressGoal } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
 
@@ -49,17 +48,8 @@ export default function ProgressPage() {
 
   return (
     <div className="min-h-screen">
-      <header className="bg-navy text-cream">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <Link href="/dashboard"><Logo variant="compact" tone="dark" /></Link>
-          <nav className="flex gap-5 text-sm" aria-label="Practice">
-            <Link href="/dashboard" className="text-cream/85 hover:text-cream">Dashboard</Link>
-            <Link href="/challenge" className="text-cream/85 hover:text-cream">Daily challenge</Link>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-5 py-10">
-        <h1 className="font-serif text-3xl">Your progress</h1>
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+        <h1 className="page-title">Your progress</h1>
         {error && <p role="alert" className="mt-4 rounded-control border border-danger/40 bg-danger/5 px-3 py-2 text-sm text-danger">{error}</p>}
         {!p && !error && <p className="mt-6 text-sm text-navy/70">Loading…</p>}
         {p && goal && (
@@ -99,7 +89,7 @@ export default function ProgressPage() {
                     <details className="mt-3 text-sm">
                       <summary className="cursor-pointer text-navy/75">Show as a table</summary>
                       <table className="mt-2 w-full text-left text-xs">
-                        <thead><tr className="text-navy/60"><th className="py-1">#</th><th>Field</th><th>Answer score</th><th>Response style</th></tr></thead>
+                        <thead><tr className="text-navy/70"><th className="py-1">#</th><th>Field</th><th>Answer score</th><th>Response style</th></tr></thead>
                         <tbody>{p.score_trend.map((t, i) => (
                           <tr key={t.id} className="border-t border-border"><td className="py-1">{i + 1}</td><td>{t.specialization}</td><td>{Math.round(t.score)}</td><td>{t.style === null ? "—" : Math.round(t.style)}</td></tr>
                         ))}</tbody>
@@ -122,7 +112,7 @@ export default function ProgressPage() {
             <div className="grid gap-6 lg:grid-cols-2">
               <section className="card p-5" aria-labelledby="skills-h">
                 <h2 id="skills-h" className="font-serif text-xl">Skills to work on next</h2>
-                <p className="mt-1 text-xs text-navy/65">Weakest first, from your latest interviews.</p>
+                <p className="mt-1 text-xs text-navy/70">Weakest first, from your latest interviews.</p>
                 {p.skills.length === 0 ? <p className="mt-3 text-sm text-navy/70">{demoOnly ? DEMO_NOTE : "Finish an interview to see your skills."}</p> : (
                   <ul className="mt-3 space-y-3">
                     {p.skills.slice(0, 10).map((s) => (
@@ -161,7 +151,7 @@ export default function ProgressPage() {
                   <>
                     <h3 className="mt-6 font-semibold">By field</h3>
                     <table className="mt-2 w-full text-left text-sm">
-                      <thead className="text-xs text-navy/60"><tr><th className="py-1">Field</th><th>Interviews</th><th>Average</th><th>Best</th></tr></thead>
+                      <thead className="text-xs text-navy/70"><tr><th className="py-1">Field</th><th>Interviews</th><th>Average</th><th>Best</th></tr></thead>
                       <tbody>{p.fields.map((f) => (
                         <tr key={f.specialization} className="border-t border-border"><td className="py-1.5">{f.specialization}</td><td>{f.interviews}</td><td>{Math.round(f.average)}</td><td>{Math.round(f.best)}</td></tr>
                       ))}</tbody>
@@ -183,9 +173,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function Tile({ label, value, hint, icon }: { label: string; value: React.ReactNode; hint?: string; icon?: React.ReactNode }) {
   return (
     <div className="card p-4">
-      <p className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-navy/60">{icon}{label}</p>
+      <p className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-navy/70">{icon}{label}</p>
       <p className="mt-1 font-serif text-3xl">{value}</p>
-      {hint && <p className="mt-0.5 text-xs text-navy/65">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-navy/70">{hint}</p>}
     </div>
   );
 }
@@ -219,10 +209,10 @@ function Heatmap({ days }: { days: ProgressData["activity"] }) {
             className="h-[14px] w-[14px] rounded-[3px]" style={{ background: HEAT[level(d.interviews + d.challenges)] }} />
         ))}
       </div>
-      <div className="mt-2 flex items-center gap-1.5 text-xs text-navy/65" aria-hidden>
+      <div className="mt-2 flex items-center gap-1.5 text-xs text-navy/70" aria-hidden>
         Less {HEAT.map((c) => <span key={c} className="h-3 w-3 rounded-[3px]" style={{ background: c }} />)} More
       </div>
-      <p className="mt-1 text-xs text-navy/65">{plural(total, "session")} on {plural(active, "day")}.</p>
+      <p className="mt-1 text-xs text-navy/70">{plural(total, "session")} on {plural(active, "day")}.</p>
     </div>
   );
 }

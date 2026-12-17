@@ -15,8 +15,8 @@ export function QuestionMaterial({ q }: { q: QuestionOut }) {
             <p className="font-medium">Examples</p>
             {p.examples.map((ex, i) => (
               <div key={i} className="rounded-control bg-cream p-3 font-mono text-xs">
-                <div><span className="text-navy/60">Input: </span>{ex.input}</div>
-                <div><span className="text-navy/60">Output: </span>{ex.output}</div>
+                <div><span className="text-navy/70">Input: </span>{ex.input}</div>
+                <div><span className="text-navy/70">Output: </span>{ex.output}</div>
                 {ex.explanation && <div className="mt-1 font-sans text-navy/70">{ex.explanation}</div>}
               </div>
             ))}
@@ -25,7 +25,7 @@ export function QuestionMaterial({ q }: { q: QuestionOut }) {
         {p.constraints && p.constraints.length > 0 && (
           <div><p className="font-medium">Constraints</p><ul className="mt-1 list-disc pl-5 text-xs">{p.constraints.map((c, i) => <li key={i}>{c}</li>)}</ul></div>
         )}
-        <p className="text-xs text-navy/65">Write a working solution, then briefly explain your approach and its complexity. Your code is checked against hidden tests.</p>
+        <p className="text-xs text-navy/70">Write a working solution, then briefly explain your approach and its complexity. Your code is checked against hidden tests.</p>
       </article>
     );
   }

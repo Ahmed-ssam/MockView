@@ -177,7 +177,7 @@ export default function AssessmentPage() {
         <p className="mx-auto mt-2 max-w-md text-sm text-navy/75">
           {message ?? (phase === "done" ? `Your answers were submitted to ${inv.company}. They will contact you about the next steps.` : "")}
         </p>
-        {bad && <p className="mx-auto mt-2 max-w-md text-xs text-navy/60">Your answers so far were submitted with the warnings recorded. Contact the company if you believe this was a mistake.</p>}
+        {bad && <p className="mx-auto mt-2 max-w-md text-xs text-navy/70">Your answers so far were submitted with the warnings recorded. Contact the company if you believe this was a mistake.</p>}
         <div className="mt-5 flex justify-center gap-3">
           {phase === "closed" && <Link href="/join" className="btn-primary">Enter my code again</Link>}
           <Link href="/login" className="btn-outline">Close</Link>

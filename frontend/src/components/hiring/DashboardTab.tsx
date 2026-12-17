@@ -82,7 +82,7 @@ export function DashboardTab({ positionId, getToken }: { positionId: string; get
         </div>
         <div className="card mt-3 overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
-            <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-navy/60">
+            <thead className="border-b border-border text-left text-xs uppercase tracking-wide text-navy/70">
               <tr><th className="p-3">#</th><th className="p-3">Applicant</th><th className="p-3">Accuracy</th><th className="p-3">Cheating suspicion</th><th className="p-3">Response style</th><th className="p-3">Fit</th><th className="p-3">Status</th></tr>
             </thead>
             <tbody>
@@ -91,7 +91,7 @@ export function DashboardTab({ positionId, getToken }: { positionId: string; get
                   <td className="p-3 tabular-nums text-navy/70">{a.rank ?? "—"}</td>
                   <td className="p-3">
                     <Link href={`/company/applicants/${a.id}`} className="font-medium underline-offset-2 hover:underline">{a.full_name}</Link>
-                    <p className="text-xs text-navy/60">{a.email}</p>
+                    <p className="text-xs text-navy/70">{a.email}</p>
                   </td>
                   <td className="p-3"><Meter label="Accuracy" value={a.accuracy} compact /></td>
                   <td className="p-3"><Meter label="Suspicion" value={a.suspicion} invert compact /></td>
@@ -121,7 +121,7 @@ export function DashboardTab({ positionId, getToken }: { positionId: string; get
               <div key={b.range} className="flex flex-1 flex-col items-center gap-1">
                 <span className="text-xs tabular-nums text-navy/70">{b.count || ""}</span>
                 <div className="w-full rounded-t bg-slate-blue" style={{ height: `${(b.count / maxBucket) * 90}px` }} />
-                <span className="text-[10px] text-navy/60">{b.range}</span>
+                <span className="text-[10px] text-navy/70">{b.range}</span>
               </div>
             ))}
           </div>
@@ -136,7 +136,7 @@ function BestCard({ a }: { a: DashboardRow }) {
     <li className="card p-5">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs text-navy/60">#{a.rank}</p>
+          <p className="text-xs text-navy/70">#{a.rank}</p>
           <p className="font-semibold">{a.full_name}</p>
         </div>
         <span className="font-serif text-2xl">{pct(a.fit)}</span>

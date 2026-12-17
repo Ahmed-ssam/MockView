@@ -35,7 +35,7 @@ export function NavActions() {
     return (
       <div className="flex items-center gap-3">
         <Link href="/settings" className="text-sm text-cream/80 hover:text-cream">API key &amp; settings</Link>
-        <Link href="/dashboard" className="rounded-full bg-soft-blue px-4 py-1.5 text-sm font-medium text-navy hover:bg-cream">Dashboard</Link>
+        <Link href="/dashboard" className="rounded-full bg-sand px-5 py-2 text-sm font-semibold text-navy transition hover:bg-sand-dark">Dashboard</Link>
       </div>
     );
   }
@@ -43,16 +43,16 @@ export function NavActions() {
   if (who === null) {
     return (
       <div className="flex items-center gap-3">
-        <Link href="/login" className="rounded-full border border-cream/60 px-4 py-1.5 text-sm hover:bg-cream hover:text-navy">Log in</Link>
-        <Link href="/signup" className="rounded-full bg-soft-blue px-4 py-1.5 text-sm font-medium text-navy hover:bg-cream">Get Started</Link>
+        <Link href="/login" className="rounded-full border border-cream/70 px-5 py-2 text-sm font-medium transition hover:bg-cream hover:text-navy">Log in</Link>
+        <Link href="/signup" className="rounded-full bg-sand px-5 py-2 text-sm font-semibold text-navy transition hover:bg-sand-dark">Get Started</Link>
       </div>
     );
   }
   return (
     <div className="flex items-center gap-3">
       {who.admin && <Link href="/admin" className="text-sm text-cream/80 hover:text-cream">Admin</Link>}
-      <Link href="/dashboard" className="rounded-full bg-soft-blue px-4 py-1.5 text-sm font-medium text-navy hover:bg-cream">Dashboard</Link>
-      <button type="button" onClick={logout} className="rounded-full border border-cream/60 px-4 py-1.5 text-sm hover:bg-cream hover:text-navy">Log out</button>
+      <Link href="/dashboard" className="rounded-full bg-sand px-5 py-2 text-sm font-semibold text-navy transition hover:bg-sand-dark">Dashboard</Link>
+      <button type="button" onClick={logout} className="rounded-full border border-cream/70 px-5 py-2 text-sm font-medium transition hover:bg-cream hover:text-navy">Log out</button>
     </div>
   );
 }

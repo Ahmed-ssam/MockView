@@ -79,8 +79,8 @@ function Join() {
         <div className="mb-5 rounded-control border border-border bg-cream/60 p-4 text-sm">
           <p className="font-semibold">{info.position} · {info.company}</p>
           <p className="mt-1 flex items-center gap-1.5 text-navy/75"><CalendarClock size={14} aria-hidden /> {when(info.starts_at)} · {info.duration_min} min · {KIND_LABEL[info.kinds]}</p>
-          <p className="mt-1 text-xs text-navy/65">You can start between {when(info.opens_at)} and {when(info.closes_at)}.</p>
-          {info.require_camera && <p className="mt-1 text-xs text-navy/65">Your camera stays on during the interview{info.record_video ? " and is recorded" : ""}.</p>}
+          <p className="mt-1 text-xs text-navy/70">You can start between {when(info.opens_at)} and {when(info.closes_at)}.</p>
+          {info.require_camera && <p className="mt-1 text-xs text-navy/70">Your camera stays on during the interview{info.record_video ? " and is recorded" : ""}.</p>}
         </div>
       )}
       {step === "details" && info && !canTakeHere && (
@@ -88,7 +88,7 @@ function Join() {
           <Notice kind="info">Interviews run in the MockView desktop app, which keeps the interview secure.</Notice>
           <a href={`mockview://join?code=${encodeURIComponent(code.trim())}`} className="btn-primary w-full justify-center"><Laptop size={16} aria-hidden /> Open in the MockView app</a>
           <a href={DOWNLOAD} className="btn-outline w-full justify-center"><Download size={16} aria-hidden /> Download MockView for Windows</a>
-          <p className="text-xs text-navy/65">After installing, open MockView, choose &quot;I have an interview invitation&quot; and enter your code.</p>
+          <p className="text-xs text-navy/70">After installing, open MockView, choose &quot;I have an interview invitation&quot; and enter your code.</p>
         </div>
       )}
       {step === "details" && info && canTakeHere && (
@@ -123,7 +123,7 @@ function Join() {
             <input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className={`${inputCls} font-mono tracking-[0.4em]`}
               value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
           </Field>
-          <p className="flex items-start gap-1.5 text-xs text-navy/65"><ShieldCheck size={14} className="mt-0.5 shrink-0" aria-hidden />
+          <p className="flex items-start gap-1.5 text-xs text-navy/70"><ShieldCheck size={14} className="mt-0.5 shrink-0" aria-hidden />
             Your invitation will be locked to this computer, so it can&apos;t be used anywhere else.</p>
           <button type="submit" disabled={busy || otp.length !== 6} className="btn-primary w-full justify-center disabled:opacity-60">{busy ? "Verifying…" : "Verify and continue"}</button>
           <button type="button" className="w-full text-center text-xs underline" disabled={busy}
